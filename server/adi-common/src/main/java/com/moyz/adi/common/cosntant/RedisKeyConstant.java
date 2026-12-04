@@ -152,4 +152,9 @@ public class RedisKeyConstant {
      * 短期会话记忆（Key: cs:memory:{sessionUuid}，TTL 默认 24h）
      */
     public static final String CS_MEMORY = "cs:memory:{0}";
+
+    /**
+     * C 端访客/买家免注册会话鉴权令牌（Key: cs:visitor:token:{visitorToken}）
+     */
+    public static final String CS_VISITOR_TOKEN = "cs:visitor:token:{0}";
 }

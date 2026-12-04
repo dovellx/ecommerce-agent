@@ -60,7 +60,7 @@ public class TokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         try {
-            if (ThreadContext.isExtApiRequest()) {
+            if (ThreadContext.isExtApiRequest() || ThreadContext.isCsApiRequest()) {
                 filterChain.doFilter(request, response);
                 return;
             }
@@ -106,8 +106,8 @@ public class TokenFilter extends OncePerRequestFilter {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             }
         } finally {
-            // External API requests are cleaned up by ExtApiAuthFilter
-            if (!ThreadContext.isExtApiRequest()) {
+            // External API and CS Visitor requests are cleaned up by their upstream auth filters
+            if (!ThreadContext.isExtApiRequest() && !ThreadContext.isCsApiRequest()) {
                 ThreadContext.unload();
             }
         }

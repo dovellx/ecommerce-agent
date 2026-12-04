@@ -33,6 +33,9 @@ CREATE SCHEMA public;
 --                                 adi_workflow_edge, adi_workflow_runtime, adi_workflow_runtime_node
 -- MCP                             adi_mcp, adi_user_mcp
 -- Graph Provenance & Index Task   adi_document_graph_vertex, adi_document_graph_edge, adi_index_task
+-- Simulated E-Commerce Domain     ec_product, ec_product_sku, ec_order, ec_order_item, ec_logistics, ec_after_sale
+-- Customer Service Core Domain    cs_bot, cs_customer, cs_session, cs_message, cs_agent_profile,
+--                                 cs_quick_reply, cs_session_transfer_log
 
 -- ============================================================
 -- Common: update_time trigger function
@@ -1493,3 +1496,575 @@ comment on column adi_index_task.executor_epoch is 'Execution epoch generated at
 comment on column adi_index_task.start_time is 'Claim time of the latest attempt (NULL while never run); update_time at done/failed is the finish time - the pair gives execution duration for history analysis';
 comment on column adi_index_task.heartbeat_time is 'Executor liveness proof: initialized at claim and periodically refreshed while running (NULL when never run). A running row whose heartbeat is stale beyond the poller threshold is reset to pending (process-crash recovery)';
 comment on column adi_index_task.update_time is 'Last row change (enqueue / supersede / claim / finish / recovery); plain audit column - liveness is judged by heartbeat_time, not this column';
+
+
+-- ============================================================
+-- Simulated E-Commerce Domain (ec_*)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS ec_product
+(
+    id                bigserial primary key,
+    uuid              varchar(32)    default ''                not null,
+    spu_code          varchar(64)    default ''                not null,
+    title             varchar(255)   default ''                not null,
+    category          varchar(64)    default ''                not null,
+    brand             varchar(64)    default ''                not null,
+    price             numeric(12, 2) default 0.00              not null,
+    original_price    numeric(12, 2) default 0.00              not null,
+    stock             int            default 0                 not null,
+    specs             jsonb          default '{}'              not null,
+    highlights        text           default ''                not null,
+    after_sale_policy jsonb          default '{}'              not null,
+    image_url         varchar(512)   default ''                not null,
+    status            varchar(32)    default 'ON_SALE'         not null,
+    create_time       timestamp      default CURRENT_TIMESTAMP not null,
+    update_time       timestamp      default CURRENT_TIMESTAMP not null,
+    is_deleted        boolean        default false             not null,
+    CONSTRAINT chk_ec_product_status CHECK (status IN ('ON_SALE', 'OFF_SHELF', 'OUT_OF_STOCK')),
+    CONSTRAINT chk_ec_product_price CHECK (price >= 0 AND original_price >= 0),
+    CONSTRAINT chk_ec_product_stock CHECK (stock >= 0)
+);
+
+COMMENT ON TABLE ec_product IS 'Simulated e-commerce SPU product table';
+COMMENT ON COLUMN ec_product.uuid IS 'Public product UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN ec_product.spu_code IS 'Unique SPU business code';
+COMMENT ON COLUMN ec_product.title IS 'Product display title';
+COMMENT ON COLUMN ec_product.category IS 'Product category: DIGITAL, APPAREL, HOME, FRESH, BEAUTY, etc.';
+COMMENT ON COLUMN ec_product.brand IS 'Brand name';
+COMMENT ON COLUMN ec_product.price IS 'Current selling price (display/lowest SKU price)';
+COMMENT ON COLUMN ec_product.original_price IS 'Original list price';
+COMMENT ON COLUMN ec_product.stock IS 'Total available inventory across SKUs';
+COMMENT ON COLUMN ec_product.specs IS 'Product specifications and attributes JSONB';
+COMMENT ON COLUMN ec_product.highlights IS 'Key selling points and description';
+COMMENT ON COLUMN ec_product.after_sale_policy IS 'After-sale policy JSONB: support_7day_return, warranty_months, return_condition, notes';
+COMMENT ON COLUMN ec_product.image_url IS 'Main product cover image URL';
+COMMENT ON COLUMN ec_product.status IS 'Listing status: ON_SALE | OFF_SHELF | OUT_OF_STOCK';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_product_uuid ON ec_product (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_product_spu_code ON ec_product (spu_code);
+CREATE INDEX IF NOT EXISTS idx_ec_product_category_status ON ec_product (category, status);
+
+CREATE TRIGGER trigger_ec_product_update_time
+    BEFORE UPDATE
+    ON ec_product
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS ec_product_sku
+(
+    id             bigserial primary key,
+    uuid           varchar(32)    default ''                not null,
+    product_id     bigint         default 0                 not null,
+    product_uuid   varchar(32)    default ''                not null,
+    sku_code       varchar(64)    default ''                not null,
+    sku_name       varchar(255)   default ''                not null,
+    spec_values    jsonb          default '{}'              not null,
+    price          numeric(12, 2) default 0.00              not null,
+    original_price numeric(12, 2) default 0.00              not null,
+    stock          int            default 0                 not null,
+    image_url      varchar(512)   default ''                not null,
+    status         varchar(32)    default 'ON_SALE'         not null,
+    create_time    timestamp      default CURRENT_TIMESTAMP not null,
+    update_time    timestamp      default CURRENT_TIMESTAMP not null,
+    is_deleted     boolean        default false             not null,
+    CONSTRAINT chk_ec_product_sku_status CHECK (status IN ('ON_SALE', 'OFF_SHELF', 'OUT_OF_STOCK')),
+    CONSTRAINT chk_ec_product_sku_price CHECK (price >= 0 AND original_price >= 0),
+    CONSTRAINT chk_ec_product_sku_stock CHECK (stock >= 0)
+);
+
+COMMENT ON TABLE ec_product_sku IS 'Simulated e-commerce product SKU table';
+COMMENT ON COLUMN ec_product_sku.uuid IS 'Public SKU UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN ec_product_sku.product_id IS 'Owning product internal id (ec_product.id)';
+COMMENT ON COLUMN ec_product_sku.product_uuid IS 'Owning product UUID (ec_product.uuid)';
+COMMENT ON COLUMN ec_product_sku.sku_code IS 'Unique SKU business code';
+COMMENT ON COLUMN ec_product_sku.sku_name IS 'SKU variant display name';
+COMMENT ON COLUMN ec_product_sku.spec_values IS 'SKU concrete spec key-value map JSONB';
+COMMENT ON COLUMN ec_product_sku.price IS 'SKU current selling price';
+COMMENT ON COLUMN ec_product_sku.original_price IS 'SKU original list price';
+COMMENT ON COLUMN ec_product_sku.stock IS 'SKU available stock';
+COMMENT ON COLUMN ec_product_sku.status IS 'SKU status: ON_SALE | OFF_SHELF | OUT_OF_STOCK';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_product_sku_uuid ON ec_product_sku (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_product_sku_code ON ec_product_sku (sku_code);
+CREATE INDEX IF NOT EXISTS idx_ec_product_sku_product ON ec_product_sku (product_id);
+CREATE INDEX IF NOT EXISTS idx_ec_product_sku_product_uuid ON ec_product_sku (product_uuid);
+
+CREATE TRIGGER trigger_ec_product_sku_update_time
+    BEFORE UPDATE
+    ON ec_product_sku
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS ec_order
+(
+    id               bigserial primary key,
+    uuid             varchar(32)    default ''                not null,
+    order_no         varchar(64)    default ''                not null,
+    buyer_id         varchar(64)    default ''                not null,
+    status           varchar(32)    default 'PENDING_PAY'     not null,
+    total_amount     numeric(12, 2) default 0.00              not null,
+    pay_amount       numeric(12, 2) default 0.00              not null,
+    receiver_name    varchar(64)    default ''                not null,
+    receiver_phone   varchar(32)    default ''                not null,
+    shipping_address varchar(512)   default ''                not null,
+    buyer_remark     varchar(500)   default ''                not null,
+    cancel_reason    varchar(255)   default ''                not null,
+    paid_at          timestamp,
+    shipped_at       timestamp,
+    delivered_at     timestamp,
+    completed_at     timestamp,
+    cancelled_at     timestamp,
+    create_time      timestamp      default CURRENT_TIMESTAMP not null,
+    update_time      timestamp      default CURRENT_TIMESTAMP not null,
+    is_deleted       boolean        default false             not null,
+    CONSTRAINT chk_ec_order_status CHECK (status IN (
+        'PENDING_PAY', 'PAID_UNSHIPPED', 'SHIPPED', 'DELIVERED', 'AFTER_SALE', 'COMPLETED', 'CANCELLED'
+    )),
+    CONSTRAINT chk_ec_order_amount CHECK (total_amount >= 0 AND pay_amount >= 0)
+);
+
+COMMENT ON TABLE ec_order IS 'Simulated e-commerce order table';
+COMMENT ON COLUMN ec_order.uuid IS 'Public order UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN ec_order.order_no IS 'Unique order business number';
+COMMENT ON COLUMN ec_order.buyer_id IS 'External buyer identifier (matches cs_customer.external_buyer_id)';
+COMMENT ON COLUMN ec_order.status IS 'Order status: PENDING_PAY | PAID_UNSHIPPED | SHIPPED | DELIVERED | AFTER_SALE | COMPLETED | CANCELLED';
+COMMENT ON COLUMN ec_order.total_amount IS 'Total order amount before discount';
+COMMENT ON COLUMN ec_order.pay_amount IS 'Actual paid amount';
+COMMENT ON COLUMN ec_order.receiver_name IS 'Consignee name';
+COMMENT ON COLUMN ec_order.receiver_phone IS 'Consignee phone number';
+COMMENT ON COLUMN ec_order.shipping_address IS 'Full shipping address';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_order_uuid ON ec_order (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_order_no ON ec_order (order_no);
+CREATE INDEX IF NOT EXISTS idx_ec_order_buyer_status ON ec_order (buyer_id, status);
+CREATE INDEX IF NOT EXISTS idx_ec_order_create_time ON ec_order (create_time DESC);
+
+CREATE TRIGGER trigger_ec_order_update_time
+    BEFORE UPDATE
+    ON ec_order
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS ec_order_item
+(
+    id                  bigserial primary key,
+    uuid                varchar(32)    default ''                not null,
+    order_id            bigint         default 0                 not null,
+    order_uuid          varchar(32)    default ''                not null,
+    order_no            varchar(64)    default ''                not null,
+    product_id          bigint         default 0                 not null,
+    product_uuid        varchar(32)    default ''                not null,
+    sku_id              bigint         default 0                 not null,
+    sku_uuid            varchar(32)    default ''                not null,
+    product_title       varchar(255)   default ''                not null,
+    sku_name            varchar(255)   default ''                not null,
+    sku_specs           jsonb          default '{}'              not null,
+    image_url           varchar(512)   default ''                not null,
+    unit_price          numeric(12, 2) default 0.00              not null,
+    quantity            int            default 1                 not null,
+    subtotal_amount     numeric(12, 2) default 0.00              not null,
+    support_7day_return boolean        default true              not null,
+    create_time         timestamp      default CURRENT_TIMESTAMP not null,
+    update_time         timestamp      default CURRENT_TIMESTAMP not null,
+    is_deleted          boolean        default false             not null,
+    CONSTRAINT chk_ec_order_item_qty CHECK (quantity >= 1),
+    CONSTRAINT chk_ec_order_item_price CHECK (unit_price >= 0 AND subtotal_amount >= 0)
+);
+
+COMMENT ON TABLE ec_order_item IS 'Simulated e-commerce order line items';
+COMMENT ON COLUMN ec_order_item.uuid IS 'Public order item UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN ec_order_item.order_id IS 'Owning order internal id (ec_order.id)';
+COMMENT ON COLUMN ec_order_item.order_uuid IS 'Owning order UUID (ec_order.uuid)';
+COMMENT ON COLUMN ec_order_item.order_no IS 'Owning order number (ec_order.order_no)';
+COMMENT ON COLUMN ec_order_item.support_7day_return IS 'Snapshot of whether this item supports 7-day no-reason return at purchase time';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_order_item_uuid ON ec_order_item (uuid);
+CREATE INDEX IF NOT EXISTS idx_ec_order_item_order ON ec_order_item (order_id);
+CREATE INDEX IF NOT EXISTS idx_ec_order_item_order_no ON ec_order_item (order_no);
+
+CREATE TRIGGER trigger_ec_order_item_update_time
+    BEFORE UPDATE
+    ON ec_order_item
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS ec_logistics
+(
+    id                 bigserial primary key,
+    uuid               varchar(32)  default ''                not null,
+    order_id           bigint       default 0                 not null,
+    order_uuid         varchar(32)  default ''                not null,
+    order_no           varchar(64)  default ''                not null,
+    carrier_code       varchar(32)  default ''                not null,
+    carrier_name       varchar(64)  default ''                not null,
+    tracking_no        varchar(64)  default ''                not null,
+    status             varchar(32)  default 'IN_TRANSIT'      not null,
+    tracks             jsonb        default '[]'              not null,
+    estimated_delivery timestamp,
+    exception_reason   varchar(255) default ''                not null,
+    create_time        timestamp    default CURRENT_TIMESTAMP not null,
+    update_time        timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted         boolean      default false             not null,
+    CONSTRAINT chk_ec_logistics_status CHECK (status IN (
+        'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'EXCEPTION'
+    ))
+);
+
+COMMENT ON TABLE ec_logistics IS 'Simulated e-commerce logistics & tracking events';
+COMMENT ON COLUMN ec_logistics.uuid IS 'Public logistics UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN ec_logistics.order_id IS 'Owning order internal id (ec_order.id)';
+COMMENT ON COLUMN ec_logistics.order_uuid IS 'Owning order UUID (ec_order.uuid)';
+COMMENT ON COLUMN ec_logistics.order_no IS 'Owning order number (ec_order.order_no)';
+COMMENT ON COLUMN ec_logistics.status IS 'Logistics status: IN_TRANSIT | OUT_FOR_DELIVERY | DELIVERED | EXCEPTION';
+COMMENT ON COLUMN ec_logistics.tracks IS 'Tracking timeline JSONB array: [{time, location, status, description}]';
+COMMENT ON COLUMN ec_logistics.exception_reason IS 'Exception explanation when status is EXCEPTION';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_logistics_uuid ON ec_logistics (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_logistics_order_no ON ec_logistics (order_no);
+CREATE INDEX IF NOT EXISTS idx_ec_logistics_tracking_no ON ec_logistics (tracking_no);
+
+CREATE TRIGGER trigger_ec_logistics_update_time
+    BEFORE UPDATE
+    ON ec_logistics
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS ec_after_sale
+(
+    id                 bigserial primary key,
+    uuid               varchar(32)    default ''                not null,
+    after_sale_no      varchar(64)    default ''                not null,
+    order_id           bigint         default 0                 not null,
+    order_uuid         varchar(32)    default ''                not null,
+    order_no           varchar(64)    default ''                not null,
+    buyer_id           varchar(64)    default ''                not null,
+    type               varchar(32)    default 'RETURN_REFUND'   not null,
+    reason             varchar(500)   default ''                not null,
+    refund_amount      numeric(12, 2) default 0.00              not null,
+    evidence_images    jsonb          default '[]'              not null,
+    status             varchar(32)    default 'PENDING_REVIEW'  not null,
+    return_tracking_no varchar(64)    default ''                not null,
+    audit_remark       varchar(500)   default ''                not null,
+    audited_by         varchar(64)    default ''                not null,
+    audited_at         timestamp,
+    create_time        timestamp      default CURRENT_TIMESTAMP not null,
+    update_time        timestamp      default CURRENT_TIMESTAMP not null,
+    is_deleted         boolean        default false             not null,
+    CONSTRAINT chk_ec_after_sale_type CHECK (type IN ('REFUND_ONLY', 'RETURN_REFUND', 'EXCHANGE')),
+    CONSTRAINT chk_ec_after_sale_status CHECK (status IN (
+        'PENDING_REVIEW', 'APPROVED', 'RETURNING', 'REFUNDED', 'REJECTED'
+    )),
+    CONSTRAINT chk_ec_after_sale_refund CHECK (refund_amount >= 0)
+);
+
+COMMENT ON TABLE ec_after_sale IS 'Simulated e-commerce after-sale applications';
+COMMENT ON COLUMN ec_after_sale.uuid IS 'Public after-sale UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN ec_after_sale.after_sale_no IS 'Unique after-sale business number';
+COMMENT ON COLUMN ec_after_sale.order_id IS 'Related order internal id (ec_order.id)';
+COMMENT ON COLUMN ec_after_sale.order_uuid IS 'Related order UUID (ec_order.uuid)';
+COMMENT ON COLUMN ec_after_sale.order_no IS 'Related order number (ec_order.order_no)';
+COMMENT ON COLUMN ec_after_sale.buyer_id IS 'External buyer id (matches cs_customer.external_buyer_id)';
+COMMENT ON COLUMN ec_after_sale.type IS 'After-sale type: REFUND_ONLY | RETURN_REFUND | EXCHANGE';
+COMMENT ON COLUMN ec_after_sale.status IS 'After-sale status: PENDING_REVIEW | APPROVED | RETURNING | REFUNDED | REJECTED';
+COMMENT ON COLUMN ec_after_sale.evidence_images IS 'Evidence image URLs/UUIDs JSONB array';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_after_sale_uuid ON ec_after_sale (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_ec_after_sale_no ON ec_after_sale (after_sale_no);
+CREATE INDEX IF NOT EXISTS idx_ec_after_sale_order_no ON ec_after_sale (order_no);
+CREATE INDEX IF NOT EXISTS idx_ec_after_sale_buyer_status ON ec_after_sale (buyer_id, status);
+
+CREATE TRIGGER trigger_ec_after_sale_update_time
+    BEFORE UPDATE
+    ON ec_after_sale
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+
+-- ============================================================
+-- Customer Service Core Domain (cs_*)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS cs_bot
+(
+    id                       bigserial primary key,
+    uuid                     varchar(32)  default ''                not null,
+    name                     varchar(120) default ''                not null,
+    avatar                   varchar(512) default ''                not null,
+    welcome_message          text         default ''                not null,
+    quick_questions          jsonb        default '[]'              not null,
+    system_prompt            text         default ''                not null,
+    chat_model_id            bigint       default 0                 not null,
+    fast_model_id            bigint       default 0                 not null,
+    kb_ids                   varchar(512) default ''                not null,
+    kb_uuids                 jsonb        default '[]'              not null,
+    tool_codes               jsonb        default '[]'              not null,
+    after_sale_workflow_uuid varchar(32)  default ''                not null,
+    handoff_policy           jsonb        default '{}'              not null,
+    guardrail_config         jsonb        default '{}'              not null,
+    is_default               boolean      default false             not null,
+    is_enable                boolean      default true              not null,
+    create_time              timestamp    default CURRENT_TIMESTAMP not null,
+    update_time              timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted               boolean      default false             not null
+);
+
+COMMENT ON TABLE cs_bot IS 'Customer service AI bot configuration';
+COMMENT ON COLUMN cs_bot.uuid IS 'Public bot UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_bot.quick_questions IS 'Recommended starter questions JSONB string array';
+COMMENT ON COLUMN cs_bot.chat_model_id IS 'Primary chat model id (adi_ai_model.id)';
+COMMENT ON COLUMN cs_bot.fast_model_id IS 'Lightweight model id for classification/summary (adi_ai_model.id)';
+COMMENT ON COLUMN cs_bot.kb_ids IS 'Comma-separated bound knowledge base internal ids';
+COMMENT ON COLUMN cs_bot.kb_uuids IS 'Bound knowledge base UUIDs JSONB array';
+COMMENT ON COLUMN cs_bot.tool_codes IS 'Enabled built-in/MCP tool codes JSONB array';
+COMMENT ON COLUMN cs_bot.after_sale_workflow_uuid IS 'Bound LangGraph4j after-sale SOP workflow UUID';
+COMMENT ON COLUMN cs_bot.handoff_policy IS 'Human handoff rules JSONB (low_score_threshold, max_dislikes, high_value_threshold, etc.)';
+COMMENT ON COLUMN cs_bot.guardrail_config IS 'Guardrail & sensitive word policy JSONB';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_bot_uuid ON cs_bot (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_bot_default_enable ON cs_bot (is_default, is_enable);
+
+CREATE TRIGGER trigger_cs_bot_update_time
+    BEFORE UPDATE
+    ON cs_bot
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_customer
+(
+    id                bigserial primary key,
+    uuid              varchar(32)  default ''                not null,
+    visitor_token     varchar(64)  default ''                not null,
+    external_buyer_id varchar(64)  default ''                not null,
+    nickname          varchar(120) default ''                not null,
+    phone_masked      varchar(32)  default ''                not null,
+    vip_level         varchar(32)  default 'NORMAL'          not null,
+    channel           varchar(32)  default 'WEB'             not null,
+    tags              jsonb        default '[]'              not null,
+    last_active_time  timestamp    default CURRENT_TIMESTAMP not null,
+    create_time       timestamp    default CURRENT_TIMESTAMP not null,
+    update_time       timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted        boolean      default false             not null,
+    CONSTRAINT chk_cs_customer_vip_level CHECK (vip_level IN ('NORMAL', 'SILVER', 'GOLD', 'VIP')),
+    CONSTRAINT chk_cs_customer_channel CHECK (channel IN ('WEB', 'WIDGET'))
+);
+
+COMMENT ON TABLE cs_customer IS 'Customer service visitor and e-commerce buyer identity';
+COMMENT ON COLUMN cs_customer.uuid IS 'Public customer UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_customer.visitor_token IS 'Cryptographic random visitor session token (not sequential)';
+COMMENT ON COLUMN cs_customer.external_buyer_id IS 'Bound e-commerce buyer id (e.g. BUYER_1001); empty for anonymous visitors';
+COMMENT ON COLUMN cs_customer.vip_level IS 'Buyer tier: NORMAL | SILVER | GOLD | VIP';
+COMMENT ON COLUMN cs_customer.channel IS 'Access channel: WEB | WIDGET';
+COMMENT ON COLUMN cs_customer.tags IS 'Buyer profile tags JSONB array';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_customer_uuid ON cs_customer (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_customer_visitor_token ON cs_customer (visitor_token) WHERE visitor_token <> '';
+CREATE INDEX IF NOT EXISTS idx_cs_customer_external_buyer_id ON cs_customer (external_buyer_id);
+
+CREATE TRIGGER trigger_cs_customer_update_time
+    BEFORE UPDATE
+    ON cs_customer
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_session
+(
+    id                   bigserial primary key,
+    uuid                 varchar(32)   default ''                not null,
+    bot_id               bigint        default 0                 not null,
+    bot_uuid             varchar(32)   default ''                not null,
+    customer_id          bigint        default 0                 not null,
+    customer_uuid        varchar(32)   default ''                not null,
+    title                varchar(200)  default ''                not null,
+    status               varchar(32)   default 'AI_SERVING'      not null,
+    skill_group          varchar(32)   default 'GENERAL'         not null,
+    assigned_agent_id    bigint        default 0                 not null,
+    assigned_agent_uuid  varchar(32)   default ''                not null,
+    intent_category      varchar(64)   default ''                not null,
+    sentiment_score      numeric(4, 2) default 0.00              not null,
+    context_product_uuid varchar(32)   default ''                not null,
+    context_order_no     varchar(64)   default ''                not null,
+    ai_summary           text          default ''                not null,
+    handoff_reason       varchar(255)  default ''                not null,
+    csat_score           smallint,
+    csat_comment         varchar(500)  default ''                not null,
+    first_response_ms    int           default 0                 not null,
+    last_message_time    timestamp     default CURRENT_TIMESTAMP not null,
+    closed_at            timestamp,
+    create_time          timestamp     default CURRENT_TIMESTAMP not null,
+    update_time          timestamp     default CURRENT_TIMESTAMP not null,
+    is_deleted           boolean       default false             not null,
+    CONSTRAINT chk_cs_session_status CHECK (status IN ('AI_SERVING', 'QUEUING', 'AGENT_SERVING', 'CLOSED')),
+    CONSTRAINT chk_cs_session_csat CHECK (csat_score IS NULL OR (csat_score >= 1 AND csat_score <= 5))
+);
+
+COMMENT ON TABLE cs_session IS 'Customer service conversation session';
+COMMENT ON COLUMN cs_session.uuid IS 'Public session UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_session.status IS 'Session lifecycle state: AI_SERVING | QUEUING | AGENT_SERVING | CLOSED';
+COMMENT ON COLUMN cs_session.skill_group IS 'Routing skill group: GENERAL | PRE_SALE | AFTER_SALE | VIP';
+COMMENT ON COLUMN cs_session.context_product_uuid IS 'Product UUID attached from storefront or widget entry';
+COMMENT ON COLUMN cs_session.context_order_no IS 'Order number attached from storefront or widget entry';
+COMMENT ON COLUMN cs_session.csat_score IS 'Customer satisfaction rating 1-5 after session close';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_session_uuid ON cs_session (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_session_customer ON cs_session (customer_id, last_message_time DESC);
+CREATE INDEX IF NOT EXISTS idx_cs_session_customer_uuid ON cs_session (customer_uuid, last_message_time DESC);
+CREATE INDEX IF NOT EXISTS idx_cs_session_status_agent ON cs_session (status, assigned_agent_id);
+
+CREATE TRIGGER trigger_cs_session_update_time
+    BEFORE UPDATE
+    ON cs_session
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_message
+(
+    id           bigserial primary key,
+    uuid         varchar(32)   default ''                not null,
+    session_id   bigint        default 0                 not null,
+    session_uuid varchar(32)   default ''                not null,
+    sender_type  varchar(32)   default 'CUSTOMER'        not null,
+    sender_id    bigint        default 0                 not null,
+    sender_uuid  varchar(32)   default ''                not null,
+    msg_type     varchar(32)   default 'TEXT'            not null,
+    content      text          default ''                not null,
+    payload      jsonb         default '{}'              not null,
+    ref_sources  jsonb         default '[]'              not null,
+    tool_calls   jsonb         default '[]'              not null,
+    feedback     varchar(16)   default 'NONE'            not null,
+    is_hit_kb    boolean       default false             not null,
+    kb_top_score numeric(5, 4) default 0.0000            not null,
+    create_time  timestamp     default CURRENT_TIMESTAMP not null,
+    update_time  timestamp     default CURRENT_TIMESTAMP not null,
+    is_deleted   boolean       default false             not null,
+    CONSTRAINT chk_cs_message_sender_type CHECK (sender_type IN ('CUSTOMER', 'AI', 'AGENT', 'SYSTEM')),
+    CONSTRAINT chk_cs_message_msg_type CHECK (msg_type IN (
+        'TEXT', 'IMAGE', 'AUDIO', 'CARD_PRODUCT', 'CARD_ORDER', 'CARD_LOGISTICS',
+        'CARD_ACTION_CONFIRM', 'CARD_CSAT', 'SYSTEM_EVENT'
+    )),
+    CONSTRAINT chk_cs_message_feedback CHECK (feedback IN ('NONE', 'LIKE', 'DISLIKE'))
+);
+
+COMMENT ON TABLE cs_message IS 'Unified customer service conversation messages';
+COMMENT ON COLUMN cs_message.uuid IS 'Public message UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_message.sender_type IS 'Sender role: CUSTOMER | AI | AGENT | SYSTEM';
+COMMENT ON COLUMN cs_message.msg_type IS 'Message type: TEXT | IMAGE | AUDIO | CARD_PRODUCT | CARD_ORDER | CARD_LOGISTICS | CARD_ACTION_CONFIRM | CARD_CSAT | SYSTEM_EVENT';
+COMMENT ON COLUMN cs_message.payload IS 'Structured rich card or media payload JSONB';
+COMMENT ON COLUMN cs_message.ref_sources IS 'RAG knowledge reference sources JSONB array';
+COMMENT ON COLUMN cs_message.tool_calls IS 'Executed business/MCP tool trace JSONB array';
+COMMENT ON COLUMN cs_message.feedback IS 'Buyer rating on AI message: NONE | LIKE | DISLIKE';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_message_uuid ON cs_message (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_message_session_id ON cs_message (session_id, id);
+CREATE INDEX IF NOT EXISTS idx_cs_message_session_uuid ON cs_message (session_uuid, id);
+CREATE INDEX IF NOT EXISTS idx_cs_message_feedback_kb ON cs_message (feedback, is_hit_kb);
+
+CREATE TRIGGER trigger_cs_message_update_time
+    BEFORE UPDATE
+    ON cs_message
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_agent_profile
+(
+    id             bigserial primary key,
+    uuid           varchar(32)  default ''                not null,
+    user_id        bigint       default 0                 not null,
+    user_uuid      varchar(32)  default ''                not null,
+    display_name   varchar(120) default ''                not null,
+    work_status    varchar(32)  default 'OFFLINE'         not null,
+    skill_groups   jsonb        default '[]'              not null,
+    max_concurrent int          default 5                 not null,
+    current_load   int          default 0                 not null,
+    last_heartbeat timestamp,
+    create_time    timestamp    default CURRENT_TIMESTAMP not null,
+    update_time    timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted     boolean      default false             not null,
+    CONSTRAINT chk_cs_agent_work_status CHECK (work_status IN ('ONLINE', 'BUSY', 'BREAK', 'OFFLINE')),
+    CONSTRAINT chk_cs_agent_concurrent CHECK (max_concurrent >= 1 AND current_load >= 0)
+);
+
+COMMENT ON TABLE cs_agent_profile IS 'Human customer service agent profile and concurrency load';
+COMMENT ON COLUMN cs_agent_profile.uuid IS 'Public agent profile UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_agent_profile.user_id IS 'Bound staff user internal id (adi_user.id)';
+COMMENT ON COLUMN cs_agent_profile.user_uuid IS 'Bound staff user UUID (adi_user.uuid)';
+COMMENT ON COLUMN cs_agent_profile.work_status IS 'Agent work status: ONLINE | BUSY | BREAK | OFFLINE';
+COMMENT ON COLUMN cs_agent_profile.skill_groups IS 'Agent skill groups JSONB array (e.g. ["PRE_SALE","AFTER_SALE","VIP"])';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_agent_profile_uuid ON cs_agent_profile (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_agent_profile_user_id ON cs_agent_profile (user_id);
+CREATE INDEX IF NOT EXISTS idx_cs_agent_profile_status ON cs_agent_profile (work_status);
+
+CREATE TRIGGER trigger_cs_agent_profile_update_time
+    BEFORE UPDATE
+    ON cs_agent_profile
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_quick_reply
+(
+    id              bigserial primary key,
+    uuid            varchar(32)  default ''                not null,
+    category        varchar(64)  default ''                not null,
+    shortcut        varchar(64)  default ''                not null,
+    title           varchar(120) default ''                not null,
+    content         text         default ''                not null,
+    scope           varchar(32)  default 'GLOBAL'          not null,
+    owner_user_id   bigint       default 0                 not null,
+    owner_user_uuid varchar(32)  default ''                not null,
+    use_count       int          default 0                 not null,
+    create_time     timestamp    default CURRENT_TIMESTAMP not null,
+    update_time     timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted      boolean      default false             not null,
+    CONSTRAINT chk_cs_quick_reply_scope CHECK (scope IN ('GLOBAL', 'PERSONAL')),
+    CONSTRAINT chk_cs_quick_reply_use_count CHECK (use_count >= 0)
+);
+
+COMMENT ON TABLE cs_quick_reply IS 'Agent quick reply snippet library';
+COMMENT ON COLUMN cs_quick_reply.uuid IS 'Public quick reply UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_quick_reply.shortcut IS 'Shortcut trigger command, e.g. /fh, /th';
+COMMENT ON COLUMN cs_quick_reply.scope IS 'Visibility scope: GLOBAL | PERSONAL';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_quick_reply_uuid ON cs_quick_reply (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_quick_reply_scope_owner ON cs_quick_reply (scope, owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_cs_quick_reply_shortcut ON cs_quick_reply (shortcut);
+
+CREATE TRIGGER trigger_cs_quick_reply_update_time
+    BEFORE UPDATE
+    ON cs_quick_reply
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_session_transfer_log
+(
+    id              bigserial primary key,
+    uuid            varchar(32)  default ''                not null,
+    session_id      bigint       default 0                 not null,
+    session_uuid    varchar(32)  default ''                not null,
+    from_type       varchar(32)  default ''                not null,
+    from_agent_id   bigint       default 0                 not null,
+    from_agent_uuid varchar(32)  default ''                not null,
+    to_type         varchar(32)  default ''                not null,
+    to_agent_id     bigint       default 0                 not null,
+    to_agent_uuid   varchar(32)  default ''                not null,
+    to_skill_group  varchar(32)  default ''                not null,
+    reason          varchar(500) default ''                not null,
+    create_time     timestamp    default CURRENT_TIMESTAMP not null,
+    update_time     timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted      boolean      default false             not null
+);
+
+COMMENT ON TABLE cs_session_transfer_log IS 'Audit log for AI-to-human handoff, inter-agent transfers, and release back to AI';
+COMMENT ON COLUMN cs_session_transfer_log.uuid IS 'Public transfer log UUID (UUIDv7, 32 chars without dashes)';
+COMMENT ON COLUMN cs_session_transfer_log.from_type IS 'Source handler type: AI | AGENT | QUEUE | SYSTEM';
+COMMENT ON COLUMN cs_session_transfer_log.to_type IS 'Target handler type: AI | AGENT | QUEUE';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_session_transfer_log_uuid ON cs_session_transfer_log (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_session_transfer_log_session ON cs_session_transfer_log (session_id, create_time);
+CREATE INDEX IF NOT EXISTS idx_cs_session_transfer_log_session_uuid ON cs_session_transfer_log (session_uuid);
+
+CREATE TRIGGER trigger_cs_session_transfer_log_update_time
+    BEFORE UPDATE
+    ON cs_session_transfer_log
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();

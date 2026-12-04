@@ -65,6 +65,21 @@ class TokenFilterTest {
     }
 
     @Test
+    void csApiPathIsNotPassedByPathAloneWithoutUpstreamFilter() throws Exception {
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, run("", "/cs/api/sessions", null));
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, run("", "/cs/api/sessions", "visitor-token"));
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, run("", "/cs/api/auth/visitor", null));
+    }
+
+    @Test
+    void csApiRequestPassesOnUpstreamContextWithoutStaffUser() throws Exception {
+        ThreadContext.setCsApiRequest(true);
+        assertEquals(HttpServletResponse.SC_OK, run("", "/cs/api/sessions", null));
+        assertTrue(ThreadContext.isCsApiRequest());
+        assertEquals(null, ThreadContext.getCurrentUser());
+    }
+
+    @Test
     void extApiFilterIsOrderedBeforeTokenFilter() {
         assertTrue(ExtApiAuthFilter.class.getAnnotation(Order.class).value()
                 < TokenFilter.class.getAnnotation(Order.class).value());

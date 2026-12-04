@@ -12,6 +12,7 @@ public class ThreadContext {
     private static final ThreadLocal<Boolean> extApiRequest = new ThreadLocal<>();
     private static final ThreadLocal<String> extApiEntityUuid = new ThreadLocal<>();
     private static final ThreadLocal<String> extApiEntityType = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> csApiRequest = new ThreadLocal<>();
 
     public static void setCurrentUser(User user) {
         currentUser.set(user);
@@ -57,12 +58,21 @@ public class ThreadContext {
         return extApiEntityType.get();
     }
 
+    public static void setCsApiRequest(boolean isRequest) {
+        csApiRequest.set(isRequest);
+    }
+
+    public static boolean isCsApiRequest() {
+        return Boolean.TRUE.equals(csApiRequest.get());
+    }
+
     public static void unload() {
         currentUser.remove();
         currentToken.remove();
         extApiRequest.remove();
         extApiEntityUuid.remove();
         extApiEntityType.remove();
+        csApiRequest.remove();
     }
 
     public static User getExistCurrentUser() {
