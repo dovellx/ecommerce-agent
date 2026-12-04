@@ -7,15 +7,16 @@ import com.moyz.adi.common.helper.LLMContext;
 import com.moyz.adi.common.languagemodel.AbstractLLMService;
 import com.moyz.adi.common.memory.vo.InstructionCompressionDirectives;
 import com.moyz.adi.common.memory.vo.MemoryAddParam;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import com.moyz.adi.common.service.CharacterMemoryInstructionService;
 import com.moyz.adi.common.service.LLMCallRecordService;
 import com.moyz.adi.common.service.UserDayCostService;
 import com.moyz.adi.common.util.AdiStringUtil;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.NumberUtil;
+import com.moyz.adi.common.util.UuidUtil;
 import com.moyz.adi.common.vo.ChatModelRequest;
 import com.moyz.adi.common.vo.SseAskParam;
-import com.moyz.adi.common.util.UuidUtil;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -30,19 +31,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import static com.moyz.adi.common.cosntant.AdiConstant.RESPONSE_FORMAT_TYPE_JSON_OBJECT;
 
 /**
- * Async compressor for oversized instruction rule sets: one LLM call over the full
- * rule set returns uuid-keyed edit directives, applied via the merge pipeline's
- * storage half. Per-character debounce: a character already being compressed is not
- * re-triggered; the next over-limit write retries.
- * <p>
- * 指令规则集超限时的异步压缩器：一次 LLM 调用对全量规则产出按 uuid 编辑的指令，经
- * merge 管线的落库半边应用。按角色防抖：压缩进行中不重复触发，下次超限写入再试。
+ * 指令规则集超限时的异步压缩器：支持按 {@link MemoryScope}（CHARACTER / BOT）防抖与压缩。
  */
 @Slf4j
 @Component
 public class InstructionMemoryCompressor {
 
-    private static final Set<Long> IN_PROGRESS = ConcurrentHashMap.newKeySet();
+    private static final Set<String> IN_PROGRESS = ConcurrentHashMap.newKeySet();
 
     @Resource
     private CharacterMemoryInstructionService characterMemoryInstructionService;
@@ -55,22 +50,26 @@ public class InstructionMemoryCompressor {
 
     @Async
     public void compressAsync(MemoryAddParam request) {
-        Long characterId = request.getCharacterId();
-        if (!IN_PROGRESS.add(characterId)) {
-            log.info("Instruction compression already running for character {}", characterId);
+        MemoryScope scope = request.resolveInstructionScope();
+        if (scope == null) {
+            return;
+        }
+        String debounceKey = scope.cacheKey();
+        if (!IN_PROGRESS.add(debounceKey)) {
+            log.info("Instruction compression already running for scope {}", scope);
             return;
         }
         try {
-            compress(request);
+            compress(request, scope);
         } finally {
-            IN_PROGRESS.remove(characterId);
+            IN_PROGRESS.remove(debounceKey);
         }
     }
 
-    private void compress(MemoryAddParam request) {
-        Long characterId = request.getCharacterId();
-        List<CharacterMemoryInstruction> aliveRules =
-                characterMemoryInstructionService.listAllAliveByCharacter(characterId);
+    private void compress(MemoryAddParam request, MemoryScope scope) {
+        List<CharacterMemoryInstruction> aliveRules = scope.isCharacter()
+                ? characterMemoryInstructionService.listAllAliveByCharacter(scope.getScopeId())
+                : characterMemoryInstructionService.listAllAliveByScope(scope);
         if (aliveRules.size() <= CharacterMemoryInstructionService.INJECTION_LIMIT) {
             return;
         }
@@ -97,8 +96,8 @@ public class InstructionMemoryCompressor {
                 JsonUtil.fromJson(AdiStringUtil.removeCodeBlock(response.aiMessage().text()),
                         InstructionCompressionDirectives.class);
         instructionMemoryService.applyCompressionDirectives(directives, aliveRules);
-        log.info("Instruction compression applied for character {}, rules={}, merges={}, deletes={}",
-                characterId, aliveRules.size(),
+        log.info("Instruction compression applied for scope {}, rules={}, merges={}, deletes={}",
+                scope, aliveRules.size(),
                 directives == null || directives.getMerges() == null ? 0 : directives.getMerges().size(),
                 directives == null || directives.getDeletes() == null ? 0 : directives.getDeletes().size());
     }
@@ -119,14 +118,16 @@ public class InstructionMemoryCompressor {
             record.setUuid(UuidUtil.createShort());
             record.setSourceType(LLMCallRecordSourceType.LONG_TERM_MEMORY_ANALYSIS.getValue());
             record.setSourceId(request.getSourceMsgId() != null ? request.getSourceMsgId() : 0L);
-            record.setUserId(request.getUser().getId());
+            record.setUserId(request.resolveOwnerUserId());
             record.setModelPlatform(request.getModelPlatform());
             record.setModelName(request.getModelName());
             record.setInputTokens(in);
             record.setOutputTokens(out);
             record.setDuration(NumberUtil.saturatedCastToInt(durationMs));
             llmCallRecordService.saveAsync(record);
-            userDayCostService.appendCostToUser(request.getUser(), in + out, request.isFreeToken());
+            if (request.getUser() != null) {
+                userDayCostService.appendCostToUser(request.getUser(), in + out, request.isFreeToken());
+            }
         } catch (Exception e) {
             log.error("Failed to record instruction compression LLM call", e);
         }

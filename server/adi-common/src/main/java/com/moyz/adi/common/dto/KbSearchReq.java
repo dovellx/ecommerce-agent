@@ -17,4 +17,5 @@ public class KbSearchReq {
     private Long[] createTime;
     private Long[] updateTime;
     private String ownerName;
+    private String bizCategory;
 }

@@ -149,6 +149,23 @@ public class AdiConstant {
          */
         public static final String CHARACTER_ID = "conv_id";
 
+        /**
+         * 解耦后的长期记忆作用域类型（CHARACTER / CUSTOMER / BOT）与作用域 ID。
+         */
+        public static final String SCOPE_TYPE = "scope_type";
+        public static final String SCOPE_ID = "scope_id";
+
+        /**
+         * Hybrid RAG & Reranker 附加元数据键。
+         */
+        public static final String SEGMENT_UUID = "segment_uuid";
+        public static final String MATCHED_QUESTION = "matched_question";
+        public static final String RETRIEVAL_SOURCE = "retrieval_source";
+        public static final String RRF_SCORE = "rrf_score";
+        public static final String RERANK_SCORE = "rerank_score";
+        public static final String VECTOR_SCORE = "vector_score";
+        public static final String KEYWORD_SCORE = "keyword_score";
+
         public static final String CREATE_TIME = "create_time";
 
         public static final String TEXT = "text";

@@ -18,4 +18,11 @@ public interface CharacterMemoryInstructionMapper extends BaseMapper<CharacterMe
                        @Param("characterId") Long characterId,
                        @Param("content") String content,
                        @Param("userId") Long userId);
+
+    void upsertContentByScope(@Param("uuid") String uuid,
+                              @Param("characterId") Long characterId,
+                              @Param("scopeType") String scopeType,
+                              @Param("scopeId") Long scopeId,
+                              @Param("content") String content,
+                              @Param("userId") Long userId);
 }

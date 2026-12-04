@@ -157,4 +157,14 @@ public class RedisKeyConstant {
      * C 端访客/买家免注册会话鉴权令牌（Key: cs:visitor:token:{visitorToken}）
      */
     public static final String CS_VISITOR_TOKEN = "cs:visitor:token:{0}";
+
+    /**
+     * 写操作二次确认令牌（Key: cs:action:confirm:{actionToken}）
+     */
+    public static final String CS_ACTION_CONFIRM = "cs:action:confirm:{0}";
+
+    /**
+     * 写操作二次确认幂等互斥锁（Key: cs:action:confirm:lock:{actionToken}）
+     */
+    public static final String CS_ACTION_CONFIRM_LOCK = "cs:action:confirm:lock:{0}";
 }

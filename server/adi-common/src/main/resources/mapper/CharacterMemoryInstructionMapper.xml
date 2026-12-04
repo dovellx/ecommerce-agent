@@ -12,8 +12,14 @@
       DELETE 后 UPDATE 时记忆保持存活（后写胜出）。
     -->
     <insert id="upsertContent">
-        insert into adi_character_memory_instruction (uuid, character_id, content, user_id)
-        values (#{uuid}, #{characterId}, #{content}, #{userId})
+        insert into adi_character_memory_instruction (uuid, character_id, scope_type, scope_id, content, user_id)
+        values (#{uuid}, #{characterId}, 'CHARACTER', #{characterId}, #{content}, #{userId})
+        on conflict (uuid) do update set content = excluded.content, is_deleted = false
+    </insert>
+
+    <insert id="upsertContentByScope">
+        insert into adi_character_memory_instruction (uuid, character_id, scope_type, scope_id, content, user_id)
+        values (#{uuid}, #{characterId}, #{scopeType}, #{scopeId}, #{content}, #{userId})
         on conflict (uuid) do update set content = excluded.content, is_deleted = false
     </insert>
 </mapper>

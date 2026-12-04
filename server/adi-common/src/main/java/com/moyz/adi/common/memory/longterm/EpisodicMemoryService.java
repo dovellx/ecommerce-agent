@@ -4,6 +4,7 @@ import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.entity.CharacterMemoryEpisodic;
 import com.moyz.adi.common.enums.EventType;
 import com.moyz.adi.common.memory.vo.ExtractedEpisodicEvent;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import com.moyz.adi.common.service.CharacterMemoryEpisodicService;
 import com.moyz.adi.common.util.LocalDateTimeUtil;
 import com.moyz.adi.common.util.UuidUtil;
@@ -11,6 +12,9 @@ import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.store.embedding.EmbeddingMatch;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
+import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -26,12 +30,11 @@ import java.util.Map;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.CHARACTER_ID;
 import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.CREATE_TIME;
+import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.SCOPE_ID;
+import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.SCOPE_TYPE;
 
 /**
- * Append-only writer for episodic memory, writing the relational table ({@code adi_character_memory_episodic}) first and the vector store second.
- * The vector row id equals the relational row uuid.
- * <p>
- * 情景记忆 append-only 写入服务：先写入 PG 记忆信息表(character_memory_episodic)，再写入向量库。向量数据主键 = PG 关系表 uuid；
+ * 情景记忆 append-only 写入与按作用域检索服务：支持 CHARACTER 与电商客服 CUSTOMER（买家历史事件）解耦。
  */
 @Slf4j
 @Service
@@ -47,22 +50,14 @@ public class EpisodicMemoryService {
     @Resource
     private CharacterMemoryEpisodicService characterMemoryEpisodicService;
 
-    /**
-     * Batch add episodic events: relational rows first, then the vector index. No
-     * idempotency check is performed: retried calls with the same
-     * {@code characterMsgId} produce duplicate rows, which is acceptable for
-     * episodic recall since retries are rare and duplicates have negligible
-     * impact on LLM analysis quality.
-     *
-     * @param characterId    character id
-     * @param userId         user id (stored on the relational row)
-     * @param characterMsgId source character message id, stored for traceability only
-     * @param events         events to add
-     * @param isFreeToken    whether the model is free-tier (passed through for cost accounting)
-     */
     public void batchAdd(Long characterId, Long userId, Long characterMsgId,
                          List<ExtractedEpisodicEvent> events, boolean isFreeToken) {
-        if (CollectionUtils.isEmpty(events)) {
+        batchAdd(MemoryScope.ofCharacter(characterId), userId, characterMsgId, events, isFreeToken);
+    }
+
+    public void batchAdd(MemoryScope scope, Long userId, Long sourceMsgId,
+                         List<ExtractedEpisodicEvent> events, boolean isFreeToken) {
+        if (scope == null || CollectionUtils.isEmpty(events)) {
             return;
         }
 
@@ -73,14 +68,16 @@ public class EpisodicMemoryService {
             }
             CharacterMemoryEpisodic row = new CharacterMemoryEpisodic();
             row.setUuid(UuidUtil.createShort());
-            row.setCharacterId(characterId);
+            row.setCharacterId(scope.legacyCharacterId());
+            row.setScopeType(scope.getScopeType().getValue());
+            row.setScopeId(scope.getScopeId());
             row.setContent(event.getSummary());
             row.setEventType(EventType.fromString(event.getEventType()).getCode());
             row.setImportance(event.getImportance() != null
                     ? Math.max(1, Math.min(5, event.getImportance()))
                     : AdiConstant.EPISODIC_IMPORTANCE_DEFAULT);
-            row.setSourceMsgId(characterMsgId != null ? characterMsgId : -1L);
-            row.setUserId(userId);
+            row.setSourceMsgId(sourceMsgId != null ? sourceMsgId : -1L);
+            row.setUserId(userId != null ? userId : -1L);
             rows.add(row);
         }
 
@@ -91,17 +88,56 @@ public class EpisodicMemoryService {
 
         characterMemoryEpisodicService.saveBatch(rows);
 
-        List<String> embeddingIds = new ArrayList<>(rows.size());
-        List<Embedding> embeddings = new ArrayList<>(rows.size());
-        List<TextSegment> segments = new ArrayList<>(rows.size());
-        String createTimeSnapshot = LocalDateTimeUtil.format(LocalDateTime.now(), LocalDateTimeUtil.PATTERN_DEFAULT);
-        for (CharacterMemoryEpisodic row : rows) {
-            String canonicalId = UuidUtil.toCanonical(row.getUuid());
-            embeddingIds.add(canonicalId);
-            embeddings.add(embeddingModel.embed(row.getContent()).content());
-            segments.add(TextSegment.from(canonicalId, new Metadata(Map.of(CHARACTER_ID, characterId, CREATE_TIME, createTimeSnapshot))));
+        if (embeddingModel != null && episodicEmbeddingStore != null) {
+            List<String> embeddingIds = new ArrayList<>(rows.size());
+            List<Embedding> embeddings = new ArrayList<>(rows.size());
+            List<TextSegment> segments = new ArrayList<>(rows.size());
+            String createTimeSnapshot = LocalDateTimeUtil.format(LocalDateTime.now(), LocalDateTimeUtil.PATTERN_DEFAULT);
+            for (CharacterMemoryEpisodic row : rows) {
+                String canonicalId = UuidUtil.toCanonical(row.getUuid());
+                embeddingIds.add(canonicalId);
+                embeddings.add(embeddingModel.embed(row.getContent()).content());
+                Metadata metadata = scope.isCharacter()
+                        ? new Metadata(Map.of(CHARACTER_ID, scope.getScopeId(), CREATE_TIME, createTimeSnapshot))
+                        : new Metadata(Map.of(
+                                SCOPE_TYPE, scope.getScopeType().getValue(),
+                                SCOPE_ID, scope.getScopeId(),
+                                CREATE_TIME, createTimeSnapshot));
+                segments.add(TextSegment.from(canonicalId, metadata));
+            }
+            episodicEmbeddingStore.addAll(embeddingIds, embeddings, segments);
         }
-        episodicEmbeddingStore.addAll(embeddingIds, embeddings, segments);
-        log.info("Episodic memory batch added: characterId={}, count={}", characterId, rows.size());
+        log.info("Episodic memory batch added: scope={}, count={}", scope, rows.size());
+    }
+
+    /**
+     * 按作用域向量检索情景记忆（供买家历史交互事件召回使用）。
+     */
+    public List<CharacterMemoryEpisodic> searchRelevantEvents(MemoryScope scope, String queryText, int maxResults, double minScore) {
+        if (scope == null || StringUtils.isBlank(queryText) || embeddingModel == null || episodicEmbeddingStore == null) {
+            return List.of();
+        }
+        Embedding embedding = embeddingModel.embed(queryText).content();
+        EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
+                .queryEmbedding(embedding)
+                .maxResults(Math.max(1, maxResults))
+                .minScore(minScore > 0 ? minScore : AdiConstant.RAG_RETRIEVE_MIN_SCORE_DEFAULT)
+                .filter(SemanticMemoryService.buildScopeFilter(scope))
+                .build();
+        EmbeddingSearchResult<TextSegment> searchResult = episodicEmbeddingStore.search(searchRequest);
+        List<EmbeddingMatch<TextSegment>> matches = searchResult.matches();
+        if (matches == null || matches.isEmpty()) {
+            return List.of();
+        }
+        Map<String, CharacterMemoryEpisodic> rowByUuid = characterMemoryEpisodicService.mapByUuids(
+                matches.stream().map(match -> UuidUtil.toShort(match.embeddingId())).toList());
+        List<CharacterMemoryEpisodic> events = new ArrayList<>();
+        for (EmbeddingMatch<TextSegment> match : matches) {
+            CharacterMemoryEpisodic row = rowByUuid.get(UuidUtil.toShort(match.embeddingId()));
+            if (row != null) {
+                events.add(row);
+            }
+        }
+        return events;
     }
 }

@@ -88,7 +88,7 @@ public class SegmentExpandProcessor implements RetrievedContentProcessor {
             DocumentSegment main = mainByEmb.get(embeddingId);
             if (main != null) {
                 embeddingToScore.put(embeddingId, match.score());
-                result.add(toContent(match, main.getContent()));
+                result.add(toContent(match, main.getContent(), main.getUuid(), null, match.score()));
                 continue;
             }
             DocumentSegmentQuestion question = questionByEmb.get(embeddingId);
@@ -96,7 +96,9 @@ public class SegmentExpandProcessor implements RetrievedContentProcessor {
                 embeddingToScore.put(embeddingId, match.score());
                 DocumentSegment answer = mainById.get(question.getAnswerSegmentId());
                 // 答案行缺失（脏数据）时退回问题文本，保证不返回空内容
-                result.add(toContent(match, answer != null ? answer.getContent() : question.getContent()));
+                String answerUuid = answer != null ? answer.getUuid() : question.getUuid();
+                result.add(toContent(match, answer != null ? answer.getContent() : question.getContent(),
+                        answerUuid, question.getContent(), match.score()));
                 continue;
             }
             DocumentSegmentChildChunk child = childByEmb.get(embeddingId);
@@ -106,7 +108,7 @@ public class SegmentExpandProcessor implements RetrievedContentProcessor {
                     DocumentSegment parent = mainById.get(child.getParentSegmentId());
                     if (parent != null) {
                         emittedParents.add(child.getParentSegmentId());
-                        result.add(toContent(match, parent.getContent()));
+                        result.add(toContent(match, parent.getContent(), parent.getUuid(), child.getContent(), match.score()));
                     } else {
                         log.warn("Parent segment {} missing for child chunk hit {}", child.getParentSegmentId(), embeddingId);
                     }
@@ -120,9 +122,26 @@ public class SegmentExpandProcessor implements RetrievedContentProcessor {
     }
 
     /**
-     * 用展开后的内容构造 Content，保留原命中的 metadata（kb_uuid/kb_item_uuid/segment_id 等）
+     * 用展开后的内容构造 Content，保留原命中的 metadata（kb_uuid/kb_item_uuid/segment_id 等），
+     * 并附加 segment_uuid / matched_question / vector_score 供 Hybrid RRF 与溯源消费。
      */
-    private Content toContent(EmbeddingMatch<TextSegment> match, String expandedText) {
-        return Content.from(TextSegment.from(expandedText, match.embedded().metadata()));
+    private Content toContent(EmbeddingMatch<TextSegment> match,
+                              String expandedText,
+                              String segmentUuid,
+                              String matchedQuestion,
+                              Double vectorScore) {
+        Map<String, Object> metaMap = new HashMap<>(match.embedded().metadata() != null
+                ? match.embedded().metadata().toMap()
+                : Collections.emptyMap());
+        if (segmentUuid != null && !segmentUuid.isBlank()) {
+            metaMap.put(com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.SEGMENT_UUID, segmentUuid);
+        }
+        if (matchedQuestion != null && !matchedQuestion.isBlank()) {
+            metaMap.put(com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.MATCHED_QUESTION, matchedQuestion);
+        }
+        if (vectorScore != null) {
+            metaMap.put(com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.VECTOR_SCORE, vectorScore);
+        }
+        return Content.from(TextSegment.from(expandedText, new dev.langchain4j.data.document.Metadata(metaMap)));
     }
 }

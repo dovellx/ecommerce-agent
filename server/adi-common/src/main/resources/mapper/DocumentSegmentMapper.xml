@@ -17,4 +17,49 @@
           and id in
         <foreach collection="ids" open="(" separator="," close=")" item="id">#{id}</foreach>
     </update>
+
+    <select id="searchSegmentsByTrgm" resultType="com.moyz.adi.common.rag.KeywordSearchHit">
+        select
+            s.id as segment_id,
+            s.uuid as segment_uuid,
+            s.kb_uuid as kb_uuid,
+            s.doc_uuid as doc_uuid,
+            s.content as content,
+            '' as matched_text,
+            coalesce(d.segment_mode, 'text') as segment_mode,
+            greatest(
+                coalesce(similarity(s.content, #{query}), 0),
+                coalesce(word_similarity(#{query}, s.content), 0),
+                case
+                    when s.content ilike '%' || #{query} || '%' then 0.85
+                    <if test="terms != null and terms.size() > 0">
+                        when
+                        <foreach collection="terms" item="term" separator=" or ">
+                            s.content ilike '%' || #{term} || '%'
+                        </foreach>
+                        then 0.55
+                    </if>
+                    else 0
+                end
+            ) as score
+        from adi_document_segment s
+        join adi_document d on d.uuid = s.doc_uuid and d.is_deleted = false and d.is_enabled = true
+        where s.is_deleted = false
+          and (s.is_enabled = true or s.is_enabled is null)
+          and s.kb_uuid in
+        <foreach collection="kbUuids" open="(" separator="," close=")" item="kbUuid">#{kbUuid}</foreach>
+          and (
+              similarity(s.content, #{query}) &gt;= #{minSimilarity}
+              or word_similarity(#{query}, s.content) &gt;= #{minSimilarity}
+              or s.content ilike '%' || #{query} || '%'
+              <if test="terms != null and terms.size() > 0">
+                  or
+                  <foreach collection="terms" item="term" separator=" or ">
+                      s.content ilike '%' || #{term} || '%'
+                  </foreach>
+              </if>
+          )
+        order by score desc, s.hit_count desc, s.id asc
+        limit #{limit}
+    </select>
 </mapper>

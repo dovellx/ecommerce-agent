@@ -1,5 +1,6 @@
 package com.moyz.adi.admin.controller.ec;
 
+import com.moyz.adi.admin.controller.cs.AdminCsEngineController;
 import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.enums.UserRoleEnum;
@@ -32,7 +33,9 @@ class AdminEcControllersRbacTest {
         List<HandlerMethod> handlers = List.of(
                 handler(AdminEcProductController.class, "detail", String.class),
                 handler(AdminEcOrderController.class, "detail", String.class),
-                handler(AdminEcAfterSaleController.class, "detail", String.class)
+                handler(AdminEcAfterSaleController.class, "detail", String.class),
+                handler(AdminCsEngineController.class, "listSystemTools"),
+                handler(AdminCsEngineController.class, "reindexKnowledgeBase", String.class)
         );
 
         for (HandlerMethod hm : handlers) {

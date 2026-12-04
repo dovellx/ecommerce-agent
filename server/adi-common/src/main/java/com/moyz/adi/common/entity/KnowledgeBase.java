@@ -103,4 +103,8 @@ public class KnowledgeBase extends BaseEntity {
     @Schema(title = "外部系统对接密钥 | API key for external system integration")
     @TableField("api_key")
     private String apiKey;
+
+    @Schema(title = "业务分类标签: PRODUCT/POLICY/PROMOTION/FAQ | E-commerce business category tag")
+    @TableField("biz_category")
+    private String bizCategory;
 }

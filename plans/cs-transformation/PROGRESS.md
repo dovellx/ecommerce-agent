@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | 工程减法与底座重构 | `DONE` | `main` | 2026-12-04 | mvn PASS (247/247) / user-web PASS / admin-web PASS |
 | **Phase 1** | 电商模拟域与客服数据地基 | `DONE` | `main` | 2026-12-04 | mvn PASS (266/266) / admin-web PASS / DB Seed & E2E PASS |
-| **Phase 2** | AI 电商客服核心引擎 | `TODO` | - | - | - |
+| **Phase 2** | AI 电商客服核心引擎 | `DONE` | `main` | 2026-12-04 | mvn PASS (293/293) / DB Migration 024 & pg_trgm PASS |
 | **Phase 3** | 管理端能力收拢与配置化 | `TODO` | - | - | - |
 | **Phase 4** | 人机协同、坐席工作台与全新买家端 | `TODO` | - | - | - |
 | **Phase 5** | 工单闭环、运营监控与知识飞轮 | `TODO` | - | - | - |
@@ -25,12 +25,13 @@
 
 ### 2.1 数据库迁移编号
 - 改造前基线最新脚本：`server/db_migration/019_character_memory_ssot.sql`
-- 下一可用迁移脚本编号：**`024`**
+- 下一可用迁移脚本编号：**`025`**
 - 已新增迁移脚本清单：
   - `server/db_migration/020_user_role_rbac.sql`：为 `adi_user` 新增 `role varchar(32) NOT NULL DEFAULT 'USER'`，将历史 `is_admin = true` 迁移为 `ADMIN`，增加 `chk_adi_user_role` CHECK 约束与 `idx_adi_user_role` 索引（已同步全量基线 `all_ddl.sql` 与 `all_dml.sql`）
   - `server/db_migration/021_ecommerce_sim_tables.sql`：新增轻量电商模拟域 6 张表（`ec_product`、`ec_product_sku`、`ec_order`、`ec_order_item`、`ec_logistics`、`ec_after_sale`），统一携带 `id`/`uuid`(UUIDv7 32位)/`create_time`/`update_time` 触发器/`is_deleted`、状态 CHECK 约束与业务唯一索引（已同步 `all_ddl.sql`）
   - `server/db_migration/022_cs_core_tables.sql`：新增客服核心域 7 张表（`cs_bot`、`cs_customer`、`cs_session`、`cs_message`、`cs_agent_profile`、`cs_quick_reply`、`cs_session_transfer_log`），遵循同一建表规范与枚举 CHECK 约束（已同步 `all_ddl.sql`）
   - `server/db_migration/023_cs_demo_seed.sql`：可重复执行（幂等）的演示 Seed SQL（3 个 RBAC 演示员工账号 + 2 个坐席档案、1 个电商政策 FAQ 知识库含 10 组 QA 问答对、1 个默认客服机器人、6 条全局快捷短语、4 个演示买家、16 个多品类商品 + 32 个 SKU、13 笔全状态订单 + 10 条正常/异常物流轨迹 + 5 笔全状态售后单、1 条演示历史会话）
+  - `server/db_migration/024_cs_ai_engine_schema.sql`：可重复执行（幂等）的 Phase 2 增量脚本：启用 `pg_trgm` 扩展并在 `adi_document_segment.content` / `adi_document_segment_question.content` 建立 GIN trigram 索引；为 `adi_knowledge_base` 新增 `biz_category`（`PRODUCT`/`POLICY`/`PROMOTION`/`FAQ`）并标记种子知识库为 `POLICY`；为 3 张长期记忆表新增 `(scope_type, scope_id)`（`CHARACTER`/`CUSTOMER`/`BOT`）解耦 `character_id`；预置 LangGraph4j 售后标准 SOP 工作流（`uuid: 019b8500080070008000000000000001`）并绑定至默认机器人 `cs_bot.after_sale_workflow_uuid`，预置 3 条机器人全局口径指令与 1 条 VIP 买家画像事实（已同步 `all_ddl.sql`）
 
 ### 2.2 RBAC 角色枚举（`adi_user.role`）与注解用法
 - `ADMIN`：超级管理员（全量权限，兼容原 `is_admin = true`）
@@ -57,13 +58,18 @@
     - `POST /cs/api/visitor/bind-buyer`：演示环境绑定/切换 `external_buyer_id`（传空解绑回匿名访客）
     - `GET /cs/api/visitor/bot/default`：获取默认启用客服机器人公开信息
     - `POST /cs/api/sessions`、`GET /cs/api/sessions`、`GET /cs/api/sessions/{sessionUuid}`、`POST /cs/api/sessions/{sessionUuid}/close`、`POST /cs/api/sessions/{sessionUuid}/csat`
-    - `GET /cs/api/sessions/{sessionUuid}/messages`、`POST /cs/api/sessions/{sessionUuid}/messages`、`POST /cs/api/sessions/{sessionUuid}/messages/{messageUuid}/feedback`
+    - `GET /cs/api/sessions/{sessionUuid}/messages`、`POST /cs/api/sessions/{sessionUuid}/messages`（Phase 2 已升级接入 4 层 AI 混合编排引擎，返回 `CsChatTurnResp`，支持可选 `images`/`contextProductUuid`/`contextOrderNo`/`triggerAi`）、`POST /cs/api/sessions/{sessionUuid}/messages/{messageUuid}/feedback`
+    - `POST /cs/api/actions/confirm`（Phase 2 新增：确定性幂等写操作确认执行接口，支持 `decision: CONFIRM | CANCEL`，强制校验 `customerId + buyerId` 归属）
     - `GET /cs/api/ec/products`、`GET /cs/api/ec/products/{productUuid}`、`GET /cs/api/ec/orders`、`GET /cs/api/ec/orders/{orderNo}`、`GET /cs/api/ec/orders/{orderNo}/logistics`、`GET /cs/api/ec/after-sales`（订单/物流/售后强制取 `CsVisitorContext.requireBoundBuyerId()`）
 - B 端管理与运营接口：`/admin/**`、`/admin/cs/**`、`/admin/ec/**`（`adi-admin`）
   - **Phase 1 已落地 B 端模拟电商端点**（全部标注 `@RequireRoles({ADMIN, OPERATOR})`）：
     - 商品：`POST /admin/ec/products/search`、`GET /admin/ec/products/{uuid}`、`POST /admin/ec/products/save`、`POST /admin/ec/products/{uuid}/inventory`、`POST /admin/ec/products/del/{uuid}`
     - 订单与物流：`POST /admin/ec/orders/search`、`GET /admin/ec/orders/{uuid}`、`POST /admin/ec/orders/{uuid}/status`、`GET /admin/ec/orders/{uuid}/logistics`、`POST /admin/ec/orders/{uuid}/logistics/advance`
     - 售后：`POST /admin/ec/after-sales/search`、`GET /admin/ec/after-sales/{uuid}`、`POST /admin/ec/after-sales/{uuid}/audit`
+  - **Phase 2 已落地 B 端 AI 客服引擎运维端点**（全部标注 `@RequireRoles({ADMIN, OPERATOR})`）：
+    - `GET /admin/cs/tools`：查询内置 9 个电商系统级工具注册表元数据
+    - `GET /admin/cs/bots/{botUuid}/instructions`、`POST /admin/cs/bots/{botUuid}/instructions`：查询与新增按 `BOT:botId` 隔离的客服口径指令
+    - `POST /admin/cs/kb/{kbUuid}/reindex`：一键触发知识库全库向量化重建（可用于种子 FAQ 知识库向量化）
 - WebSocket 端点：`/ws/customer`（访客/买家）、`/ws/agent`（人工坐席）
 - 所有外部 URL / 路径参数 / WebSocket 标识与对外 DTO：**仅使用 `uuid`（32位无连字符 UUIDv7）或业务编号（`orderNo`/`afterSaleNo`/`spuCode`），严禁暴露数据库自增 `id`**
 
@@ -77,12 +83,183 @@
   - `CARD_LOGISTICS`（物流轨迹卡）
   - `CARD_ACTION_CONFIRM`（写操作二次确认卡，含幂等 `action_token`）
   - `CARD_CSAT`（满意度评价 1~5 星卡）
-  - `SYSTEM_EVENT`（排队、坐席接入、工单进展等系统事件）
+  - `SYSTEM_EVENT`（排队、坐席接入、工单进展、确认执行回执等系统事件）
+- **意图枚举（`CsIntentEnum`）**：`PRE_SALE` | `IN_SALE` | `AFTER_SALE` | `POLICY_FAQ` | `CHITCHAT_OTHER`
+- **知识库业务分类标签（`adi_knowledge_base.biz_category` / `KbBizCategoryEnum`）**：`PRODUCT` | `POLICY` | `PROMOTION` | `FAQ`
+- **长期记忆作用域枚举（`MemoryScopeType`）**：`CHARACTER`（兼容旧角色）| `CUSTOMER`（买家画像：semantic + episodic 按 `customerId` 隔离）| `BOT`（客服口径指令：instruction 按 `botId` 隔离）
+- **预置 LangGraph4j 售后 SOP 工作流 UUID**：`019b8500080070008000000000000001`（已绑定默认机器人 `cs_bot.after_sale_workflow_uuid`）
+
+#### 2.4.1 冻结的富媒体卡片 `payload` JSON Schema（v1.0，供 Phase 4 前端精确对接）
+
+> 所有卡片 `payload` 由 `CsCardPayloadBuilder` 统一生成，严格遵守 **Schema v1.0** 且 **绝不包含任何数据库自增 `id` 字段**。
+
+1. **`CARD_PRODUCT`（售前商品推荐/详情卡）**
+```json
+{
+  "schemaVersion": "1.0",
+  "cardType": "CARD_PRODUCT",
+  "title": "为您精选以下在售商品",
+  "products": [
+    {
+      "productUuid": "string (UUIDv7 32位)",
+      "spuCode": "string (如 SPU-DIG-001)",
+      "title": "string",
+      "brand": "string",
+      "category": "DIGITAL | APPAREL | HOME | FRESH | BEAUTY",
+      "price": 1299.00,
+      "originalPrice": 1599.00,
+      "stock": 42,
+      "status": "ON_SALE | OUT_OF_STOCK | OFF_SHELF",
+      "imageUrl": "string",
+      "highlights": "string",
+      "support7dayReturn": true,
+      "warrantyMonths": 12,
+      "skus": [
+        {
+          "skuUuid": "string (UUIDv7 32位)",
+          "skuCode": "string",
+          "skuName": "string",
+          "price": 1299.00,
+          "stock": 22
+        }
+      ]
+    }
+  ]
+}
+```
+
+2. **`CARD_ORDER`（售中/售后订单列表与详情卡）**
+```json
+{
+  "schemaVersion": "1.0",
+  "cardType": "CARD_ORDER",
+  "mode": "DETAIL | LIST",
+  "title": "订单详情 | 您的近期订单",
+  "orders": [
+    {
+      "orderUuid": "string (UUIDv7 32位)",
+      "orderNo": "string (如 ORD202612030002)",
+      "status": "PENDING_PAY | PAID_UNSHIPPED | SHIPPED | DELIVERED | AFTER_SALE | COMPLETED | CANCELLED",
+      "statusLabel": "string (中文状态名)",
+      "payAmount": 899.00,
+      "totalAmount": 999.00,
+      "receiverName": "string",
+      "receiverPhone": "string",
+      "shippingAddress": "string",
+      "paidAt": "yyyy-MM-dd HH:mm:ss | null",
+      "shippedAt": "yyyy-MM-dd HH:mm:ss | null",
+      "deliveredAt": "yyyy-MM-dd HH:mm:ss | null",
+      "canCancel": false,
+      "canChangeAddress": false,
+      "canApplyAfterSale": true,
+      "items": [
+        {
+          "productUuid": "string",
+          "skuUuid": "string",
+          "productTitle": "string",
+          "skuName": "string",
+          "imageUrl": "string",
+          "unitPrice": 899.00,
+          "quantity": 1,
+          "support7dayReturn": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+3. **`CARD_LOGISTICS`（物流轨迹卡）**
+```json
+{
+  "schemaVersion": "1.0",
+  "cardType": "CARD_LOGISTICS",
+  "orderUuid": "string (UUIDv7 32位)",
+  "orderNo": "string",
+  "carrierCode": "string (如 SF / JD / YTO)",
+  "carrierName": "string (如 顺丰速运)",
+  "trackingNo": "string",
+  "status": "IN_TRANSIT | OUT_FOR_DELIVERY | DELIVERED | EXCEPTION",
+  "statusLabel": "string",
+  "isException": false,
+  "exceptionReason": "string",
+  "estimatedDelivery": "yyyy-MM-dd HH:mm:ss | null",
+  "tracks": [
+    {
+      "time": "yyyy-MM-dd HH:mm:ss",
+      "location": "string",
+      "description": "string"
+    }
+  ]
+}
+```
+
+4. **`CARD_ACTION_CONFIRM`（写操作二次确认卡，含幂等 `actionToken`）**
+```json
+{
+  "schemaVersion": "1.0",
+  "cardType": "CARD_ACTION_CONFIRM",
+  "actionToken": "string (UUIDv7 32位，对应 Redis cs:action:confirm:{actionToken})",
+  "actionType": "CREATE_AFTER_SALE | CANCEL_ORDER | UPDATE_ADDRESS",
+  "title": "string",
+  "summary": "string",
+  "orderNo": "string",
+  "status": "PENDING | EXECUTED | CANCELLED | EXPIRED",
+  "riskLevel": "LOW | HIGH",
+  "requiresHumanReview": false,
+  "suggestHandoff": false,
+  "suggestTicket": false,
+  "riskReasons": ["string"],
+  "expiresAt": "yyyy-MM-dd HH:mm:ss",
+  "confirmEndpoint": "/cs/api/actions/confirm",
+  "confirmButtonText": "确认提交 | 确认提交人工审核",
+  "cancelButtonText": "取消操作",
+  "params": {
+    "// CREATE_AFTER_SALE": "{ orderNo, afterSaleType: REFUND_ONLY|RETURN_REFUND|EXCHANGE, reason, refundAmount, evidenceImages: [], visionAssessment: string|null }",
+    "// CANCEL_ORDER": "{ orderNo, reason, refundAmount }",
+    "// UPDATE_ADDRESS": "{ orderNo, receiverName, receiverPhone, shippingAddress, oldShippingAddress }"
+  }
+}
+```
+- **确认接口请求**：`POST /cs/api/actions/confirm`，Body `{ "actionToken": "...", "decision": "CONFIRM" | "CANCEL" }`
+- **确认接口响应（`CsActionConfirmResp`）**：`{ actionToken, actionType, status: "EXECUTED"|"CANCELLED", idempotentReplay, sessionUuid, orderNo, message, requiresHumanReview, suggestHandoff, suggestTicket, riskReasons, resultData, systemMessage, executedAt }`
+
+5. **`SYSTEM_EVENT`（系统状态/转人工/确认回执卡片）**
+```json
+{
+  "schemaVersion": "1.0",
+  "cardType": "SYSTEM_EVENT",
+  "eventType": "HANDOFF_TRIGGERED | HANDOFF_SUGGESTED | ACTION_CONFIRMED | ACTION_CANCELLED",
+  "title": "string",
+  "reason": "EXPLICIT_REQUEST | COMPLAINT_ESCALATION | NEGATIVE_SENTIMENT | LOW_CONFIDENCE | CONSECUTIVE_DISLIKES | HIGH_RISK_AFTER_SALE | LOGISTICS_EXCEPTION | ACTION_CONFIRMED | ACTION_CANCELLED",
+  "skillGroup": "GENERAL | PRE_SALE | AFTER_SALE | VIP | ''",
+  "handoffSuggested": true,
+  "suggestTicket": false,
+  "actionToken": "string | null",
+  "data": {}
+}
+```
+
+#### 2.4.2 冻结的系统级电商工具清单（`CsToolRegistry`，脱离 `adi_user_mcp`）
+
+> **安全红线**：全部 9 个工具的 LLM 入参（`CsLlmBoundEcommerceTools` `@Tool` 方法与 `CsToolRegistry` 描述）**严格禁止声明 `buyerId`/`customerId`**；涉及订单、物流、售后的全部工具一律强制从服务端 `CsSessionContext` 注入已认证 `buyerId` 并校验订单归属。
+
+| `toolCode` | 只读 | 需绑定买家 | 二次确认 | 允许 LLM 参数 | 底层 Port / 服务 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `search_products` | 是 | 否 | 否 | `keyword`, `category`, `limit` | `EcommerceQueryPort#searchProducts` |
+| `get_product_detail` | 是 | 否 | 否 | `productUuid`, `spuCode` | `EcommerceQueryPort#getProductByUuid/getProductBySpuCode` |
+| `list_orders` | 是 | **是（服务端注入）** | 否 | `status`, `limit` | `EcommerceQueryPort#listBuyerOrders` |
+| `get_order_detail` | 是 | **是（服务端注入）** | 否 | `orderNo` | `EcommerceQueryPort#getBuyerOrderDetail` |
+| `get_logistics` | 是 | **是（服务端注入）** | 否 | `orderNo` | `EcommerceQueryPort#getBuyerLogistics` |
+| `check_after_sale_eligibility` | 是 | **是（服务端注入）** | 否 | `orderNo`, `afterSaleType`, `refundAmount` | `EcommerceQueryPort#checkAfterSaleEligibility` |
+| `prepare_after_sale` | 否 | **是（服务端注入）** | **是** | `orderNo`, `afterSaleType`, `reason`, `refundAmount` | `CsActionConfirmService#prepareAfterSaleDraft` -> `EcommerceActionPort#createAfterSale` |
+| `prepare_cancel_order` | 否 | **是（服务端注入）** | **是** | `orderNo`, `reason` | `CsActionConfirmService#prepareCancelOrderDraft` -> `EcommerceActionPort#cancelOrder` |
+| `prepare_address_change` | 否 | **是（服务端注入）** | **是** | `orderNo`, `receiverName`, `receiverPhone`, `shippingAddress` | `CsActionConfirmService#prepareAddressChangeDraft` -> `EcommerceActionPort#updateOrderShippingAddress` |
 
 ### 2.5 Redis Key 命名规范（按阶段补充）
 - 短期会话记忆：`cs:memory:{sessionUuid}`（已落地：`RedisKeyConstant.CS_MEMORY` + `RedisChatMemoryStore`，默认 TTL 24h，可由 `adi.memory.short-term-ttl-hours` 覆盖；Phase 1 已在 `adi-cs` 落地 `CsChatMemoryReplayProvider` 实现 `cs_message` 最近 30 条未命中回放并回填 Redis）
 - 访客会话鉴权：`cs:visitor:token:{visitorToken}`（已落地：`RedisKeyConstant.CS_VISITOR_TOKEN` + `CsVisitorAuthService`，TTL 7d，缓存未命中自动回查 `cs_customer` 并回填，切换绑定 `external_buyer_id` 时同步刷新缓存）
-- 写操作确认令牌：`cs:action:confirm:{actionToken}`
+- 写操作确认令牌：`cs:action:confirm:{actionToken}`（已落地：`RedisKeyConstant.CS_ACTION_CONFIRM` + `CsActionConfirmService`，待确认草稿 TTL 15m，已执行/已取消幂等回执缓存 TTL 24h）及互斥锁 `cs:action:confirm:lock:{actionToken}`（`RedisKeyConstant.CS_ACTION_CONFIRM_LOCK`，TTL 30s）
 - 坐席在线状态与排队队列：`cs:agent:status:{userId}`、`cs:queue:{skillGroup}`
 - WebSocket 跨实例广播：`cs:ws:broadcast`
 
@@ -154,11 +331,35 @@
   4. 仓库中旧构建产物曾残留 Phase 0 删除前的 `target/classes/mapper/Draw*.xml`，打包运行前建议执行 `mvn clean package` 以防旧 XML 残留。
 
 ### Phase 2 交接日志
-- **状态**：`TODO`
-- **关键改动摘要**：待填写
-- **冻结的富媒体卡片 `payload` Schema 与工具列表**：待填写
-- **校验结果**：待填写
-- **遗留事项 / 下一阶段注意事项**：待填写
+- **状态**：`DONE`
+- **关键改动摘要**：
+  1. **RAG 专项增强（`adi-common/rag`）**：
+     - 实现 `@Primary` `HttpContentReranker`（替换 `NoOpContentReranker`），支持硅基流动 SiliconFlow / Cohere / OpenAI 兼容协议与阿里灵积 DashScope 文本重排协议，并在 `AdiProperties.Rag.Rerank` 未启用/未配置 API Key 或远端失败时安全降级为原序直通返回，重排结果写入 `rerank_score` 元数据。
+     - 落地 PostgreSQL `pg_trgm` 扩展与 GIN trigram 索引（`024_cs_ai_engine_schema.sql`），新增 `DocumentSegmentMapper#searchSegmentsByTrgm`、`DocumentSegmentQuestionMapper#searchQuestionsByTrgm`、`RrfFusion` 与 `HybridSearchService`，完成 pgvector 语义召回 + `pg_trgm` 全文关键词召回的 RRF 融合去重与 Rerank 精排；升级 `SegmentExpandProcessor` 附加 `segment_uuid`/`matched_question`/`vector_score`。
+     - 为知识库新增业务分类标签 `adi_knowledge_base.biz_category`（`KbBizCategoryEnum`：`PRODUCT` / `POLICY` / `PROMOTION` / `FAQ`），打通 `KnowledgeBase` / `KbEditReq` / `KbInfoResp` / `KbSearchReq` / `KnowledgeBaseService#filterKbUuidsByCategories` 按意图动态过滤检索范围。
+  2. **4 层电商客服混合编排引擎（`adi-cs/engine`）**：
+     - **L1 前置护栏与信号探测（`CsGuardrailService`）**：敏感词拦截、显式转人工关键词识别（`handoff_policy.explicit_keywords`）、愤怒/投诉负向情绪打分强触发 `QUEUING` + `SYSTEM_EVENT(HANDOFF_TRIGGERED)`、自动抽取订单号（`ORD...`）/售后单号（`AS...`）/商品编码（`SPU-...`）。
+     - **L2 高置信 FAQ 快筛（`CsFaqFastScreenService`）**：复用 `adi_document_segment_question`（向量 QA 检索 + `pg_trgm` 兜底），命中阈值 `>= 0.88`（且非个人写操作请求）直出官方标准答复与关联快捷引导。
+     - **L3 意图路由与 4 大专业子链路（`CsIntentRouterService` + `PreSalePipeline` / `InSalePipeline` / `AfterSalePipeline` / `PolicyFaqPipeline`）**：优先调用 `cs_bot.fast_model_id` 进行 JSON 四分类（离线/未配置时回退确定性电商规则路由）；售前输出 `CARD_PRODUCT`、售中查单/物流输出 `CARD_ORDER`/`CARD_LOGISTICS`（滞留异常自动标红并引导转人工/工单）、规则政策走限定 `POLICY`/`FAQ` 的 Hybrid RAG 强依据生成。
+     - **售后 SOP（LangGraph4j）与多模态看图定损（`CsAfterSaleSopEngine` + `CsVisionDamageAnalyzer`）**：编排编译真实 LangGraph4j `StateGraph<AfterSaleSopState>`（`extract_context -> vision_inspect -> check_eligibility -> prompt_order/reject_ineligible/escalate_high_risk/prepare_draft -> render_wf_copy`），复用现有 Vision `AbstractLLMService` + `ImageUtil` 解析买家破损/错发图片并自动附带至售后草稿；在 `024_cs_ai_engine_schema.sql` 预置 `adi_workflow`（`019b8500080070008000000000000001`）并绑定至默认机器人 `after_sale_workflow_uuid`。
+     - **L4 后置置信度与安全校验（`CsPostCheckService`）**：违禁承诺脱敏（`guardrail_config.forbidden_promises`）、低置信度（`< 0.55`）、连续点踩（`>= 2`）与高风险售后/异常物流透传，统一输出 `SYSTEM_EVENT(HANDOFF_SUGGESTED)`。
+  3. **系统级电商工具与安全红线（`adi-cs/tool` + `adi-cs/action` + `adi-chat/cs`）**：
+     - 封装 `CsToolRegistry`、`CsEcommerceToolExecutor` 与 LangChain4j `@Tool` 会话绑定工具 `CsLlmBoundEcommerceTools`，完全脱离 `adi_user_mcp` 个人绑定，所有涉及订单/物流/售后的工具严格禁止 LLM 传 `buyerId`/`customerId`，统一从服务端 `CsSessionContext` 注入并做订单归属与 `cs_bot.tool_codes` 白名单校验。
+     - 实现 `CsActionConfirmService` 与 `POST /cs/api/actions/confirm`（`CsActionController`）：退换货、取消订单、改地址仅生成 Redis 待确认草稿（`cs:action:confirm:{actionToken}`）并返回 `CARD_ACTION_CONFIRM`；确认执行强制校验 `customerId + buyerId` 归属、分布式锁防并发重放与幂等返回；大额退款（`>500`元）或超 7 天争议单自动标记 `riskLevel=HIGH`、`requiresHumanReview=true`、`suggestHandoff=true`、`suggestTicket=true`。
+     - 升级 `POST /cs/api/sessions/{sessionUuid}/messages` 返回 `CsChatTurnResp`；新增 B 端运营端点 `AdminCsEngineController`（`@RequireRoles({ADMIN, OPERATOR})`）：`/admin/cs/tools`、`/admin/cs/bots/{botUuid}/instructions`、`/admin/cs/kb/{kbUuid}/reindex`。
+  4. **长期记忆重构（`adi-common/memory` + `adi-cs/memory`）**：
+     - 新增 `MemoryScopeType`（`CHARACTER`/`CUSTOMER`/`BOT`）与 `MemoryScope`，为 3 张记忆表及实体/Mapper/Service 扩展 `(scope_type, scope_id)`，重构 `MemoryAddParam`、`SemanticMemoryService`、`EpisodicMemoryService`、`InstructionMemoryService`、`InstructionMemoryCompressor`、`LongTermMemoryService` 彻底解耦 `characterId`（同时 100% 向后兼容旧 `CHARACTER` 路径与既有单测）。
+     - 在 `adi-cs` 实现 `CsLongTermMemoryService`：买家画像（语义+情景）按 `CUSTOMER:customerId` 隔离并支持对话后异步提取（强制 `skipInstructionExtraction=true` 防止买家输入污染全局口径），客服口径指令按 `BOT:botId` 隔离全量注入。
+- **冻结的富媒体卡片 `payload` Schema 与工具列表**：已完整登记于上方契约登记表 `2.4.1`（5 类卡片 Schema v1.0）与 `2.4.2`（9 个系统级工具清单），供 Phase 3 配置后台与 Phase 4 前端精确对接。
+- **校验结果**：
+  - `cd server && mvn -B -ntp test`：PASS（7 模块全绿：`adi-common` 253、`adi-ecommerce` 7、`adi-cs` 31、`adi-admin` 1、`adi-bootstrap` 1，合计 **293 tests**，0 failures / 0 errors / 0 skipped；含新增 `HttpContentRerankerTest`、`HybridSearchRrfTest`、`CsLongTermMemoryDecouplingTest`、`CsToolSecurityAndConfirmTest`、`CsHybridOrchestratorTest`、`CsVisionDamageAnalyzerTest` 及扩展的 `AdminEcControllersRbacTest`）。
+  - 本地 PostgreSQL 实测验证：在 `ecommerce-agent-postgres` 连续执行两遍 `024_cs_ai_engine_schema.sql` 验证首跑成功与二次全量幂等（`INSERT 0 0` / `UPDATE 0`）；实测 `pg_trgm` 对种子 FAQ 问题库检索 `'支持7天无理由退货吗'` 精准首命中（`trgm_score = 1.000`）。
+- **遗留事项 / 下一阶段注意事项**：
+  1. Phase 3 新增 SQL 迁移脚本请从 **`025_*`** 起顺延（`024_cs_ai_engine_schema.sql` 已占用 024）。
+  2. Phase 3 迁移知识库管理页面至 `admin-web` 时，请暴露新增的 `bizCategory`（`PRODUCT`/`POLICY`/`PROMOTION`/`FAQ`）下拉筛选与编辑项，并可对接 `POST /admin/cs/kb/{kbUuid}/reindex` 一键向量化种子政策知识库。
+  3. Phase 3 开发客服机器人配置页与业务工具管理页时，可直接读取 `GET /admin/cs/tools` 渲染系统级内置工具清单，读取/编辑 `GET/POST /admin/cs/bots/{botUuid}/instructions` 管理按 `botId` 隔离的客服口径指令，并支持选择预置的 LangGraph4j 售后工作流 `019b8500080070008000000000000001`。
+  4. Phase 4 实现前端富媒体消息渲染与确认动作时，请严格遵循 `2.4.1` 冻结的 `CARD_PRODUCT`/`CARD_ORDER`/`CARD_LOGISTICS`/`CARD_ACTION_CONFIRM`/`SYSTEM_EVENT` Schema v1.0，并在点击确认卡按钮时调用 `POST /cs/api/actions/confirm`。
+  5. Phase 4 接入 WebSocket + 排队路由引擎时，`CsHybridOrchestrator` 在 L1 触发强转人工时已自动将 `cs_session.status` 置为 `QUEUING` 并写入 `handoff_reason` / `skill_group`，在 L4 触发软转人工时输出 `SYSTEM_EVENT(HANDOFF_SUGGESTED)`，可直接无缝衔接排队分发与坐席接管通知。
 
 ### Phase 3 交接日志
 - **状态**：`TODO`

@@ -4,6 +4,7 @@ import com.moyz.adi.common.config.AdiProperties;
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.entity.CharacterMemorySemantic;
 import com.moyz.adi.common.memory.vo.BatchActionMemories;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import com.moyz.adi.common.service.CharacterMemorySemanticService;
 import com.moyz.adi.common.util.LocalDateTimeUtil;
 import com.moyz.adi.common.util.UuidUtil;
@@ -15,6 +16,7 @@ import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.filter.Filter;
 import dev.langchain4j.store.embedding.filter.comparison.IsEqualTo;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -31,24 +33,11 @@ import java.util.Map;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.CHARACTER_ID;
 import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.CREATE_TIME;
+import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.SCOPE_ID;
+import static com.moyz.adi.common.cosntant.AdiConstant.MetadataKey.SCOPE_TYPE;
 
 /**
- * Semantic memory service: deduplicating merge candidates retrieval and
- * ADD / UPDATE / DELETE execution, double-writing the relational source of truth
- * first and the semantic vector store second (the vector row id equals the
- * relational row uuid in canonical form). ADD embeds the whole fact as one
- * segment; UPDATE re-embeds the new text under the same uuid; DELETE removes the
- * vector row first, then soft-deletes the relational row. The vector side is a
- * pure retrieval index: metadata carries the conv_id scoping key plus a create_time write-moment snapshot
- * (troubleshooting only, never read by retrieval or hydration), and the segment text is the uuid placeholder
- * (langchain4j requires non-blank text; hydration never reads it). Does not call LLMs and does not account for cost —
- * the caller (dispatcher) drives those.
- * <p>
- * 语义记忆服务：合并候选检索与 ADD / UPDATE / DELETE 执行，先写关系事实源行、再写语义
- * 向量库（向量行主键 = 关系行 uuid 的 canonical 形）。ADD 整条 fact 一次直嵌；UPDATE
- * 同 uuid 重嵌新文本；DELETE 先移向量行、后软删关系行。向量侧为纯检索索引：metadata
- * 带 conv_id 检索键与 create_time 写入时刻快照（排查用，检索与回表逻辑不读），segment
- * 文本为 uuid 占位（langchain4j 要求非空文本；回表从不读它）。不调 LLM、不计 token 成本，由调度器统筹这些事项。
+ * 语义记忆服务：支持按 {@link MemoryScope} 解耦检索与写入（兼容旧 CHARACTER 与电商客服 CUSTOMER 买家画像记忆）。
  */
 @Slf4j
 @Service
@@ -67,22 +56,18 @@ public class SemanticMemoryService {
     @Resource
     private CharacterMemorySemanticService characterMemorySemanticService;
 
-    /**
-     * For each fact, find its top-K nearest neighbours in the semantic store. Each
-     * fact keeps its own tmpId space so the LLM never sees ambiguous IDs across facts.
-     * Candidate texts hydrate from the relational rows by uuid; hits without a
-     * relational row are skipped.
-     * <p>
-     * 对每条 fact 检索 top-K 候选。每条 fact 独立的 tmpId 空间，避免 LLM 跨 fact 时 id 歧义。
-     * 候选文本按 uuid 回关系表取；无关系行的命中跳过。
-     */
     public MergeCandidates searchMergeCandidates(List<String> facts, Long characterId) {
+        return searchMergeCandidates(facts, MemoryScope.ofCharacter(characterId));
+    }
+
+    public MergeCandidates searchMergeCandidates(List<String> facts, MemoryScope scope) {
         Map<String, List<Map<String, String>>> factToOldMemoriesForPrompt = new LinkedHashMap<>();
         Map<String, Map<String, String>> factToTmpIdToEmbeddingId = new HashMap<>();
         double minScore = adiProperties.getMemory() != null
                 ? adiProperties.getMemory().getMinScore()
                 : AdiConstant.LONG_TERM_MEMORY_MIN_SCORE_DEFAULT;
 
+        Filter scopeFilter = buildScopeFilter(scope);
         for (String fact : facts) {
             if (StringUtils.isBlank(fact)) {
                 continue;
@@ -92,7 +77,7 @@ public class SemanticMemoryService {
                     .queryEmbedding(embedding)
                     .maxResults(5)
                     .minScore(minScore)
-                    .filter(new IsEqualTo(CHARACTER_ID, characterId))
+                    .filter(scopeFilter)
                     .build();
             EmbeddingSearchResult<TextSegment> searchResult = semanticEmbeddingStore.search(searchRequest);
 
@@ -120,27 +105,66 @@ public class SemanticMemoryService {
         return new MergeCandidates(factToOldMemoriesForPrompt, factToTmpIdToEmbeddingId);
     }
 
-    /**
-     * Apply ADD / UPDATE / DELETE actions to semantic memory. Single-action failures
-     * are caught here so other actions still proceed.
-     * <p>
-     * 应用 ADD / UPDATE / DELETE 操作。单条失败不影响其他操作。
-     */
     public void applyActions(BatchActionMemories batchActions, Long characterId, Long userId, MergeCandidates candidates) {
+        applyActions(batchActions, MemoryScope.ofCharacter(characterId), userId, candidates);
+    }
+
+    public void applyActions(BatchActionMemories batchActions, MemoryScope scope, Long userId, MergeCandidates candidates) {
         if (batchActions == null || batchActions.getActions() == null) {
             return;
         }
         for (BatchActionMemories.BatchActionMemory action : batchActions.getActions()) {
             try {
-                applyAction(action, characterId, userId, candidates);
+                applyAction(action, scope, userId, candidates);
             } catch (Exception ex) {
-                log.warn("Apply memory action failed, action={}, error={}", action, ex.getMessage());
+                log.warn("Apply memory action failed, scope={}, action={}, error={}", scope, action, ex.getMessage());
             }
         }
     }
 
+    /**
+     * 直接新增一条按作用域隔离的语义事实（例如买家画像标签落库 + 向量化）。
+     */
+    public CharacterMemorySemantic addFact(MemoryScope scope, Long userId, String text) {
+        if (scope == null || StringUtils.isBlank(text)) {
+            return null;
+        }
+        return addMemory(scope, userId != null ? userId : -1L, text.trim());
+    }
+
+    /**
+     * 按作用域检索语义记忆文本（供电商买家画像召回使用）。
+     */
+    public List<String> searchRelevantTexts(MemoryScope scope, String queryText, int maxResults, double minScore) {
+        if (scope == null || StringUtils.isBlank(queryText)) {
+            return List.of();
+        }
+        Embedding embedding = embeddingModel.embed(queryText).content();
+        EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
+                .queryEmbedding(embedding)
+                .maxResults(Math.max(1, maxResults))
+                .minScore(minScore > 0 ? minScore : AdiConstant.RAG_RETRIEVE_MIN_SCORE_DEFAULT)
+                .filter(buildScopeFilter(scope))
+                .build();
+        EmbeddingSearchResult<TextSegment> searchResult = semanticEmbeddingStore.search(searchRequest);
+        List<EmbeddingMatch<TextSegment>> matches = searchResult.matches();
+        if (matches == null || matches.isEmpty()) {
+            return List.of();
+        }
+        Map<String, CharacterMemorySemantic> rowByUuid = characterMemorySemanticService.mapByUuids(
+                matches.stream().map(match -> UuidUtil.toShort(match.embeddingId())).toList());
+        List<String> texts = new ArrayList<>();
+        for (EmbeddingMatch<TextSegment> match : matches) {
+            CharacterMemorySemantic row = rowByUuid.get(UuidUtil.toShort(match.embeddingId()));
+            if (row != null && StringUtils.isNotBlank(row.getContent())) {
+                texts.add(row.getContent());
+            }
+        }
+        return texts;
+    }
+
     private void applyAction(BatchActionMemories.BatchActionMemory action,
-                             Long characterId,
+                             MemoryScope scope,
                              Long userId,
                              MergeCandidates candidates) {
         if (action == null || StringUtils.isBlank(action.getEvent())) {
@@ -157,7 +181,7 @@ public class SemanticMemoryService {
                 log.warn("ADD action missing text, skip");
                 return;
             }
-            addMemory(characterId, userId, action.getText());
+            addMemory(scope, userId, action.getText());
             return;
         }
 
@@ -187,29 +211,38 @@ public class SemanticMemoryService {
                 log.warn("UPDATE action missing text, action={}, skip", action);
                 return;
             }
-            updateMemory(embeddingId, characterId, userId, action.getText());
+            updateMemory(embeddingId, scope, userId, action.getText());
             return;
         }
 
         log.warn("Unknown memory event: {}, action={}", event, action);
     }
 
-    private void addMemory(Long characterId, Long userId, String text) {
+    private CharacterMemorySemantic addMemory(MemoryScope scope, Long userId, String text) {
         CharacterMemorySemantic row = new CharacterMemorySemantic();
         row.setUuid(UuidUtil.createShort());
-        row.setCharacterId(characterId);
+        row.setCharacterId(scope.legacyCharacterId());
+        row.setScopeType(scope.getScopeType().getValue());
+        row.setScopeId(scope.getScopeId());
         row.setContent(text);
-        row.setUserId(userId);
+        row.setUserId(userId != null ? userId : -1L);
         characterMemorySemanticService.save(row);
-        addToVector(row.getUuid(), characterId, embeddingModel.embed(text).content());
+        if (embeddingModel != null && semanticEmbeddingStore != null) {
+            addToVector(row.getUuid(), scope, embeddingModel.embed(text).content());
+        }
+        return row;
     }
 
-    private void updateMemory(String embeddingId, Long characterId, Long userId, String text) {
+    private void updateMemory(String embeddingId, MemoryScope scope, Long userId, String text) {
         String uuid = UuidUtil.toShort(embeddingId);
         Embedding newEmbedding = embeddingModel.embed(text).content();
-        characterMemorySemanticService.upsertContent(uuid, characterId, text, userId);
+        if (scope.isCharacter()) {
+            characterMemorySemanticService.upsertContent(uuid, scope.getScopeId(), text, userId);
+        } else {
+            characterMemorySemanticService.upsertContent(uuid, scope, text, userId);
+        }
         semanticEmbeddingStore.remove(embeddingId);
-        addToVector(uuid, characterId, newEmbedding);
+        addToVector(uuid, scope, newEmbedding);
     }
 
     private void deleteMemory(String embeddingId) {
@@ -217,13 +250,26 @@ public class SemanticMemoryService {
         characterMemorySemanticService.softDeleteByUuid(UuidUtil.toShort(embeddingId));
     }
 
-    private void addToVector(String uuid, Long characterId, Embedding embedding) {
+    private void addToVector(String uuid, MemoryScope scope, Embedding embedding) {
         String canonicalId = UuidUtil.toCanonical(uuid);
-        Metadata metadata = new Metadata(Map.of(
-                CHARACTER_ID, characterId,
-                CREATE_TIME, LocalDateTimeUtil.format(LocalDateTime.now(), LocalDateTimeUtil.PATTERN_DEFAULT)));
+        String createTime = LocalDateTimeUtil.format(LocalDateTime.now(), LocalDateTimeUtil.PATTERN_DEFAULT);
+        Metadata metadata = scope.isCharacter()
+                ? new Metadata(Map.of(CHARACTER_ID, scope.getScopeId(), CREATE_TIME, createTime))
+                : new Metadata(Map.of(
+                        SCOPE_TYPE, scope.getScopeType().getValue(),
+                        SCOPE_ID, scope.getScopeId(),
+                        CREATE_TIME, createTime));
         semanticEmbeddingStore.addAll(List.of(canonicalId), List.of(embedding),
                 List.of(TextSegment.from(canonicalId, metadata)));
     }
 
+    public static Filter buildScopeFilter(MemoryScope scope) {
+        if (scope.isCharacter()) {
+            return new IsEqualTo(CHARACTER_ID, scope.getScopeId());
+        }
+        return Filter.and(
+                new IsEqualTo(SCOPE_TYPE, scope.getScopeType().getValue()),
+                new IsEqualTo(SCOPE_ID, scope.getScopeId())
+        );
+    }
 }

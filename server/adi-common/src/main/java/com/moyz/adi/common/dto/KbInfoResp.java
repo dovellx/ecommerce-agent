@@ -29,6 +29,7 @@ public class KbInfoResp {
     private String ownerName;
     private Integer itemCount;
     private Integer embeddingCount;
+    private String bizCategory;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

@@ -9,4 +9,50 @@
           and embedding_id in
         <foreach collection="embeddingIds" open="(" separator="," close=")" item="id">#{id}</foreach>
     </update>
+
+    <select id="searchQuestionsByTrgm" resultType="com.moyz.adi.common.rag.KeywordSearchHit">
+        select
+            ans.id as segment_id,
+            ans.uuid as segment_uuid,
+            q.kb_uuid as kb_uuid,
+            q.doc_uuid as doc_uuid,
+            ans.content as content,
+            q.content as matched_text,
+            'qa' as segment_mode,
+            greatest(
+                coalesce(similarity(q.content, #{query}), 0),
+                coalesce(word_similarity(#{query}, q.content), 0),
+                case
+                    when lower(trim(q.content)) = lower(trim(#{query})) then 1.0
+                    when q.content ilike '%' || #{query} || '%' then 0.90
+                    <if test="terms != null and terms.size() > 0">
+                        when
+                        <foreach collection="terms" item="term" separator=" or ">
+                            q.content ilike '%' || #{term} || '%'
+                        </foreach>
+                        then 0.62
+                    </if>
+                    else 0
+                end
+            ) as score
+        from adi_document_segment_question q
+        join adi_document_segment ans on ans.id = q.answer_segment_id and ans.is_deleted = false and (ans.is_enabled = true or ans.is_enabled is null)
+        join adi_document d on d.uuid = q.doc_uuid and d.is_deleted = false and d.is_enabled = true
+        where q.is_deleted = false
+          and q.kb_uuid in
+        <foreach collection="kbUuids" open="(" separator="," close=")" item="kbUuid">#{kbUuid}</foreach>
+          and (
+              similarity(q.content, #{query}) &gt;= #{minSimilarity}
+              or word_similarity(#{query}, q.content) &gt;= #{minSimilarity}
+              or q.content ilike '%' || #{query} || '%'
+              <if test="terms != null and terms.size() > 0">
+                  or
+                  <foreach collection="terms" item="term" separator=" or ">
+                      q.content ilike '%' || #{term} || '%'
+                  </foreach>
+              </if>
+          )
+        order by score desc, q.hit_count desc, q.id asc
+        limit #{limit}
+    </select>
 </mapper>

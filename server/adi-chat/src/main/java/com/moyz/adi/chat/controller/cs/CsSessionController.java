@@ -1,12 +1,14 @@
 package com.moyz.adi.chat.controller.cs;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.cs.dto.CsChatTurnResp;
 import com.moyz.adi.cs.dto.CsMessageFeedbackReq;
 import com.moyz.adi.cs.dto.CsMessageResp;
 import com.moyz.adi.cs.dto.CsMessageSendReq;
 import com.moyz.adi.cs.dto.CsSessionCreateReq;
 import com.moyz.adi.cs.dto.CsSessionCsatReq;
 import com.moyz.adi.cs.dto.CsSessionResp;
+import com.moyz.adi.cs.engine.CsHybridOrchestrator;
 import com.moyz.adi.cs.service.CsMessageService;
 import com.moyz.adi.cs.service.CsSessionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,6 +36,9 @@ public class CsSessionController {
 
     @Resource
     private CsMessageService csMessageService;
+
+    @Resource
+    private CsHybridOrchestrator csHybridOrchestrator;
 
     @Operation(summary = "创建客服会话 | Create a new CS session")
     @PostMapping
@@ -78,11 +83,11 @@ public class CsSessionController {
         return csMessageService.listSessionMessagesForCurrentVisitor(sessionUuid, currentPage, pageSize);
     }
 
-    @Operation(summary = "发送并持久化买家消息（Phase 1 基础落库） | Persist customer message")
+    @Operation(summary = "发送买家消息并执行 4 层 AI 电商客服编排 | Send customer message and orchestrate AI reply")
     @PostMapping("/{sessionUuid}/messages")
-    public CsMessageResp sendMessage(@PathVariable String sessionUuid,
-                                     @Valid @RequestBody CsMessageSendReq req) {
-        return csMessageService.sendCustomerMessage(sessionUuid, req);
+    public CsChatTurnResp sendMessage(@PathVariable String sessionUuid,
+                                      @Valid @RequestBody CsMessageSendReq req) {
+        return csHybridOrchestrator.handleCustomerTurn(sessionUuid, req);
     }
 
     @Operation(summary = "提交消息点赞/点踩反馈 | Submit message feedback")

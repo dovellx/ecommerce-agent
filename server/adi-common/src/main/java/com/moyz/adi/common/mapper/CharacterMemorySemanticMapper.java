@@ -21,6 +21,13 @@ public interface CharacterMemorySemanticMapper extends BaseMapper<CharacterMemor
                        @Param("content") String content,
                        @Param("userId") Long userId);
 
+    void upsertContentByScope(@Param("uuid") String uuid,
+                              @Param("characterId") Long characterId,
+                              @Param("scopeType") String scopeType,
+                              @Param("scopeId") Long scopeId,
+                              @Param("content") String content,
+                              @Param("userId") Long userId);
+
     /**
      * 按记忆uuid批量累加命中次数（软删行不计）
      * <p>

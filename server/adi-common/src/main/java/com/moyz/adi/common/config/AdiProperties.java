@@ -33,6 +33,11 @@ public class AdiProperties {
      */
     private Memory memory = new Memory();
 
+    /**
+     * RAG 检索与重排序配置 | Hybrid RAG & Rerank settings.
+     */
+    private Rag rag = new Rag();
+
     @Data
     public static class Proxy {
         private boolean enable;
@@ -79,5 +84,45 @@ public class AdiProperties {
          * Default TTL in hours for short-term chat memory stored in Redis.
          */
         private long shortTermTtlHours = 24L;
+    }
+
+    @Data
+    public static class Rag {
+        private Rerank rerank = new Rerank();
+        private Hybrid hybrid = new Hybrid();
+    }
+
+    /**
+     * 外部 HTTP Rerank 模型配置（支持硅基流动 SiliconFlow / 阿里灵积 DashScope / Cohere 兼容协议）。
+     * 未启用或未配置 API Key 时安全降级为 NoOp 直通返回。
+     */
+    @Data
+    public static class Rerank {
+        private boolean enabled = false;
+        /**
+         * 平台类型：siliconflow | dashscope | cohere | openai-compatible
+         */
+        private String provider = "siliconflow";
+        private String baseUrl = "";
+        private String apiKey = "";
+        private String model = "BAAI/bge-reranker-v2-m3";
+        private int topN = 5;
+        private int timeoutMs = 5000;
+    }
+
+    /**
+     * Hybrid Search（pgvector 语义 + pg_trgm 全文关键词 RRF 融合）配置。
+     */
+    @Data
+    public static class Hybrid {
+        private boolean enabled = true;
+        /**
+         * Reciprocal Rank Fusion 平滑常数 k（默认 60）
+         */
+        private int rrfK = 60;
+        private double vectorWeight = 1.0D;
+        private double keywordWeight = 1.0D;
+        private double minTrgmSimilarity = 0.1D;
+        private int candidateMultiplier = 3;
     }
 }

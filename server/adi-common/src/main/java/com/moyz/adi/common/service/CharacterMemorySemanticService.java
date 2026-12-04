@@ -3,6 +3,7 @@ package com.moyz.adi.common.service;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.entity.CharacterMemorySemantic;
 import com.moyz.adi.common.mapper.CharacterMemorySemanticMapper;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,42 @@ public class CharacterMemorySemanticService extends ServiceImpl<CharacterMemoryS
      */
     public void upsertContent(String uuid, Long characterId, String content, Long userId) {
         baseMapper.upsertContent(uuid, characterId, content, userId != null ? userId : -1L);
+    }
+
+    /**
+     * 按解耦作用域 upsert 语义记忆（如买家画像按 CUSTOMER:customerId 隔离）。
+     */
+    public void upsertContent(String uuid, MemoryScope scope, String content, Long userId) {
+        if (scope.isCharacter()) {
+            upsertContent(uuid, scope.getScopeId(), content, userId);
+            return;
+        }
+        baseMapper.upsertContentByScope(uuid, scope.legacyCharacterId(), scope.getScopeType().getValue(),
+                scope.getScopeId(), content, userId != null ? userId : -1L);
+    }
+
+    /**
+     * 按作用域读取最近生效的语义记忆（用于买家画像兜底加载与运营查看）。
+     */
+    public List<CharacterMemorySemantic> listAliveByScope(MemoryScope scope, int limit) {
+        int safeLimit = Math.max(1, limit);
+        if (scope.isCharacter()) {
+            return lambdaQuery()
+                    .eq(CharacterMemorySemantic::getCharacterId, scope.getScopeId())
+                    .eq(CharacterMemorySemantic::getIsDeleted, false)
+                    .orderByDesc(CharacterMemorySemantic::getUpdateTime)
+                    .orderByDesc(CharacterMemorySemantic::getId)
+                    .last("limit " + safeLimit)
+                    .list();
+        }
+        return lambdaQuery()
+                .eq(CharacterMemorySemantic::getScopeType, scope.getScopeType().getValue())
+                .eq(CharacterMemorySemantic::getScopeId, scope.getScopeId())
+                .eq(CharacterMemorySemantic::getIsDeleted, false)
+                .orderByDesc(CharacterMemorySemantic::getUpdateTime)
+                .orderByDesc(CharacterMemorySemantic::getId)
+                .last("limit " + safeLimit)
+                .list();
     }
 
     /**

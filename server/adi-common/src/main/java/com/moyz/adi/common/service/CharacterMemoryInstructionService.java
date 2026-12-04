@@ -3,6 +3,7 @@ package com.moyz.adi.common.service;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.entity.CharacterMemoryInstruction;
 import com.moyz.adi.common.mapper.CharacterMemoryInstructionMapper;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,29 @@ public class CharacterMemoryInstructionService extends ServiceImpl<CharacterMemo
     }
 
     /**
+     * 按解耦作用域拉取全量生效指令规则（如客服口径指令按 BOT:botId 隔离）。
+     */
+    public List<CharacterMemoryInstruction> listForInjection(MemoryScope scope) {
+        if (scope.isCharacter()) {
+            return listForInjection(scope.getScopeId());
+        }
+        List<CharacterMemoryInstruction> rows = lambdaQuery()
+                .eq(CharacterMemoryInstruction::getScopeType, scope.getScopeType().getValue())
+                .eq(CharacterMemoryInstruction::getScopeId, scope.getScopeId())
+                .eq(CharacterMemoryInstruction::getIsDeleted, false)
+                .orderByDesc(CharacterMemoryInstruction::getUpdateTime)
+                .orderByDesc(CharacterMemoryInstruction::getId)
+                .last("limit " + (INJECTION_LIMIT + 1))
+                .list();
+        if (rows.size() > INJECTION_LIMIT) {
+            log.warn("Instruction rules for scope {} exceed the injection limit {}, truncated to newest {}",
+                    scope, rows.size(), INJECTION_LIMIT);
+            return rows.subList(0, INJECTION_LIMIT);
+        }
+        return rows;
+    }
+
+    /**
      * 统计某角色未软删的规则条数（超限触发压缩用）
      * <p>
      * Count a character's alive rules (compression trigger threshold).
@@ -80,6 +104,17 @@ public class CharacterMemoryInstructionService extends ServiceImpl<CharacterMemo
     public long countAliveByCharacter(Long characterId) {
         return lambdaQuery()
                 .eq(CharacterMemoryInstruction::getCharacterId, characterId)
+                .eq(CharacterMemoryInstruction::getIsDeleted, false)
+                .count();
+    }
+
+    public long countAliveByScope(MemoryScope scope) {
+        if (scope.isCharacter()) {
+            return countAliveByCharacter(scope.getScopeId());
+        }
+        return lambdaQuery()
+                .eq(CharacterMemoryInstruction::getScopeType, scope.getScopeType().getValue())
+                .eq(CharacterMemoryInstruction::getScopeId, scope.getScopeId())
                 .eq(CharacterMemoryInstruction::getIsDeleted, false)
                 .count();
     }
@@ -96,6 +131,17 @@ public class CharacterMemoryInstructionService extends ServiceImpl<CharacterMemo
                 .list();
     }
 
+    public List<CharacterMemoryInstruction> listAllAliveByScope(MemoryScope scope) {
+        if (scope.isCharacter()) {
+            return listAllAliveByCharacter(scope.getScopeId());
+        }
+        return lambdaQuery()
+                .eq(CharacterMemoryInstruction::getScopeType, scope.getScopeType().getValue())
+                .eq(CharacterMemoryInstruction::getScopeId, scope.getScopeId())
+                .eq(CharacterMemoryInstruction::getIsDeleted, false)
+                .list();
+    }
+
     /**
      * 按记忆uuid upsert 内容（UPDATE 合并路径；行不存在时补插关系行，软删行复活）
      * <p>
@@ -104,6 +150,15 @@ public class CharacterMemoryInstructionService extends ServiceImpl<CharacterMemo
      */
     public void upsertContent(String uuid, Long characterId, String content, Long userId) {
         baseMapper.upsertContent(uuid, characterId, content, userId != null ? userId : -1L);
+    }
+
+    public void upsertContent(String uuid, MemoryScope scope, String content, Long userId) {
+        if (scope.isCharacter()) {
+            upsertContent(uuid, scope.getScopeId(), content, userId);
+            return;
+        }
+        baseMapper.upsertContentByScope(uuid, scope.legacyCharacterId(), scope.getScopeType().getValue(),
+                scope.getScopeId(), content, userId != null ? userId : -1L);
     }
 
     /**

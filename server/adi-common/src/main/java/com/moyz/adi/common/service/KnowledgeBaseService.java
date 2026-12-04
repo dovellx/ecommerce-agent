@@ -13,6 +13,7 @@ import com.moyz.adi.common.dto.KbChatDto;
 import com.moyz.adi.common.dto.KbSearchReq;
 import com.moyz.adi.common.dto.RefGraphDto;
 import com.moyz.adi.common.entity.*;
+import com.moyz.adi.common.enums.KbBizCategoryEnum;
 import com.moyz.adi.common.enums.LLMCallRecordSourceType;
 import com.moyz.adi.common.enums.SegmentModeEnum;
 import com.moyz.adi.common.exception.BaseException;
@@ -135,6 +136,15 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         if (StringUtils.isNotBlank(kbEditReq.getIngestTokenEstimator()) && AdiConstant.TokenEstimator.ALL.contains(kbEditReq.getIngestTokenEstimator())) {
             knowledgeBase.setIngestTokenEstimator(kbEditReq.getIngestTokenEstimator());
+        }
+        if (StringUtils.isNotBlank(kbEditReq.getBizCategory())) {
+            KbBizCategoryEnum parsedCategory = KbBizCategoryEnum.fromValue(kbEditReq.getBizCategory());
+            if (parsedCategory == null) {
+                throw new BaseException(A_PARAMS_ERROR.getCode(), "不支持的知识库业务分类标签: " + kbEditReq.getBizCategory());
+            }
+            knowledgeBase.setBizCategory(parsedCategory.getValue());
+        } else if (!isEdit) {
+            knowledgeBase.setBizCategory(KbBizCategoryEnum.FAQ.getValue());
         }
         if (!isEdit) {
             User user = ThreadContext.getCurrentUser();
@@ -414,6 +424,12 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         if (StringUtils.isNotBlank(req.getOwnerName())) {
             wrapper.like(KnowledgeBase::getOwnerName, req.getOwnerName());
+        }
+        if (StringUtils.isNotBlank(req.getBizCategory())) {
+            KbBizCategoryEnum parsedCategory = KbBizCategoryEnum.fromValue(req.getBizCategory());
+            if (parsedCategory != null) {
+                wrapper.eq(KnowledgeBase::getBizCategory, parsedCategory.getValue());
+            }
         }
         if (null != req.getIsPublic()) {
             wrapper.eq(KnowledgeBase::getIsPublic, req.getIsPublic());
@@ -970,6 +986,46 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         } catch (Exception e) {
             log.error("updateStatistic execution exception", e);
         }
+    }
+
+    /**
+     * 按业务分类标签过滤候选知识库 UUID 列表（用于按客服意图限定 RAG 检索范围）。
+     * 若过滤结果为空且 {@code fallbackToAllIfNoMatch=true}，则回退返回全部未删除候选库。
+     */
+    public List<String> filterKbUuidsByCategories(Collection<String> candidateKbUuids,
+                                                  Collection<KbBizCategoryEnum> categories,
+                                                  boolean fallbackToAllIfNoMatch) {
+        if (CollectionUtils.isEmpty(candidateKbUuids)) {
+            return Collections.emptyList();
+        }
+        List<String> distinctCandidates = candidateKbUuids.stream()
+                .filter(StringUtils::isNotBlank)
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (distinctCandidates.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (CollectionUtils.isEmpty(categories)) {
+            return distinctCandidates;
+        }
+        Set<String> allowedCategories = categories.stream()
+                .filter(Objects::nonNull)
+                .map(KbBizCategoryEnum::getValue)
+                .collect(Collectors.toSet());
+        if (allowedCategories.isEmpty()) {
+            return distinctCandidates;
+        }
+        List<KnowledgeBase> matched = this.lambdaQuery()
+                .in(KnowledgeBase::getUuid, distinctCandidates)
+                .in(KnowledgeBase::getBizCategory, allowedCategories)
+                .eq(KnowledgeBase::getIsDeleted, false)
+                .list();
+        List<String> matchedUuids = matched.stream().map(KnowledgeBase::getUuid).distinct().toList();
+        if (matchedUuids.isEmpty() && fallbackToAllIfNoMatch) {
+            return distinctCandidates;
+        }
+        return matchedUuids;
     }
 
     private void checkWritePrivilege(Long kbId, String kbUuid) {

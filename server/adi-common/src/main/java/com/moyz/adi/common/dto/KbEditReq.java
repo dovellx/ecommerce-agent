@@ -40,4 +40,6 @@ public class KbEditReq {
     private Double queryLlmTemperature;
 
     private String querySystemMessage;
+
+    private String bizCategory;
 }

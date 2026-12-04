@@ -2,8 +2,10 @@ package com.moyz.adi.common.memory.longterm;
 
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.entity.CharacterMemoryInstruction;
+import com.moyz.adi.common.enums.MemoryScopeType;
 import com.moyz.adi.common.memory.vo.BatchActionMemories;
 import com.moyz.adi.common.memory.vo.InstructionCompressionDirectives;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import com.moyz.adi.common.service.CharacterMemoryInstructionService;
 import com.moyz.adi.common.util.UuidUtil;
 import jakarta.annotation.Resource;
@@ -21,17 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Instruction memory service: merge-candidate preparation and ADD / UPDATE / DELETE
- * execution against the relational rule table — no vector layer (rules are injected
- * in full, so retrieval has no consumer; the full alive rule set goes to the LLM
- * directly, which also catches paraphrase duplicates a similarity pre-filter would
- * miss). The relational row keeps the source message id for traceability. Does not
- * call LLMs and does not account for cost — the caller drives those.
- * <p>
- * 指令记忆服务：合并候选准备与 ADD / UPDATE / DELETE 执行，全部落在关系规则表——无向量层
- * （规则全量注入、检索无消费者；全量生效规则直给 LLM 判断，也更能抓住相似改述的重复——
- * 相似度预筛会漏）。关系行保留来源消息 id（规则学自哪轮对话）。不调 LLM、不计 token 成本，
- * 由调度器统筹这些事项。
+ * 指令记忆服务：支持按 {@link MemoryScope} 解耦（兼容旧 CHARACTER 与电商客服 BOT 口径指令）。
  */
 @Slf4j
 @Service
@@ -40,21 +32,17 @@ public class InstructionMemoryService {
     @Resource
     private CharacterMemoryInstructionService characterMemoryInstructionService;
 
-    /**
-     * Prepare merge candidates for the new rules: every fact sees the FULL alive rule
-     * set as its old memories (same list per fact; the LLM judges each new rule
-     * against all of them). No vector search — the rule set is small and paraphrase
-     * pairs can sit below any similarity threshold.
-     * <p>
-     * 为新规则准备合并候选：每条 fact 的旧记忆=全量生效规则集（各 fact 同一列表，LLM 对照
-     * 全集判断）。不走向量检索——规则集规模小，且相似改述对的相似度可能低于任何阈值。
-     */
     public MergeCandidates searchMergeCandidates(List<String> rules, Long characterId) {
+        return searchMergeCandidates(rules, MemoryScope.ofCharacter(characterId));
+    }
+
+    public MergeCandidates searchMergeCandidates(List<String> rules, MemoryScope scope) {
         Map<String, List<Map<String, String>>> ruleToOldMemoriesForPrompt = new LinkedHashMap<>();
         Map<String, Map<String, String>> ruleToTmpIdToUuid = new HashMap<>();
 
-        List<CharacterMemoryInstruction> aliveRules =
-                characterMemoryInstructionService.listAllAliveByCharacter(characterId);
+        List<CharacterMemoryInstruction> aliveRules = scope.isCharacter()
+                ? characterMemoryInstructionService.listAllAliveByCharacter(scope.getScopeId())
+                : characterMemoryInstructionService.listAllAliveByScope(scope);
         List<Map<String, String>> oldMemories = new ArrayList<>();
         Map<String, String> tmpIdToUuid = new HashMap<>();
         int i = 0;
@@ -75,28 +63,37 @@ public class InstructionMemoryService {
         return new MergeCandidates(ruleToOldMemoriesForPrompt, ruleToTmpIdToUuid);
     }
 
-    /**
-     * Apply ADD / UPDATE / DELETE actions to instruction memory. Single-action failures
-     * are caught here so other actions still proceed.
-     * <p>
-     * 应用 ADD / UPDATE / DELETE 操作。单条失败不影响其他操作。
-     */
     public void applyActions(BatchActionMemories batchActions, Long characterId, Long userId,
+                             Long sourceMsgId, MergeCandidates candidates) {
+        applyActions(batchActions, MemoryScope.ofCharacter(characterId), userId, sourceMsgId, candidates);
+    }
+
+    public void applyActions(BatchActionMemories batchActions, MemoryScope scope, Long userId,
                              Long sourceMsgId, MergeCandidates candidates) {
         if (batchActions == null || batchActions.getActions() == null) {
             return;
         }
         for (BatchActionMemories.BatchActionMemory action : batchActions.getActions()) {
             try {
-                applyAction(action, characterId, userId, sourceMsgId, candidates);
+                applyAction(action, scope, userId, sourceMsgId, candidates);
             } catch (Exception ex) {
-                log.warn("Apply instruction action failed, action={}, error={}", action, ex.getMessage());
+                log.warn("Apply instruction action failed, scope={}, action={}, error={}", scope, action, ex.getMessage());
             }
         }
     }
 
+    /**
+     * 直接新增一条按作用域隔离的指令规则（例如运营配置/沉淀的客服口径指令 MemoryScope.ofBot(botId)）。
+     */
+    public CharacterMemoryInstruction addInstructionRule(MemoryScope scope, Long userId, Long sourceMsgId, String text) {
+        if (scope == null || StringUtils.isBlank(text)) {
+            return null;
+        }
+        return addRule(scope, userId != null ? userId : -1L, sourceMsgId, text.trim());
+    }
+
     private void applyAction(BatchActionMemories.BatchActionMemory action,
-                             Long characterId,
+                             MemoryScope scope,
                              Long userId,
                              Long sourceMsgId,
                              MergeCandidates candidates) {
@@ -114,7 +111,7 @@ public class InstructionMemoryService {
                 log.warn("ADD instruction action missing text, skip");
                 return;
             }
-            addRule(characterId, userId, sourceMsgId, action.getText());
+            addRule(scope, userId, sourceMsgId, action.getText());
             return;
         }
 
@@ -144,31 +141,30 @@ public class InstructionMemoryService {
                 log.warn("UPDATE instruction action missing text, action={}, skip", action);
                 return;
             }
-            characterMemoryInstructionService.upsertContent(uuid, characterId, action.getText(), userId);
+            if (scope.isCharacter()) {
+                characterMemoryInstructionService.upsertContent(uuid, scope.getScopeId(), action.getText(), userId);
+            } else {
+                characterMemoryInstructionService.upsertContent(uuid, scope, action.getText(), userId);
+            }
             return;
         }
 
         log.warn("Unknown instruction event: {}, action={}", event, action);
     }
 
-    private void addRule(Long characterId, Long userId, Long sourceMsgId, String text) {
+    private CharacterMemoryInstruction addRule(MemoryScope scope, Long userId, Long sourceMsgId, String text) {
         CharacterMemoryInstruction row = new CharacterMemoryInstruction();
         row.setUuid(UuidUtil.createShort());
-        row.setCharacterId(characterId);
+        row.setCharacterId(scope.legacyCharacterId());
+        row.setScopeType(scope.getScopeType().getValue());
+        row.setScopeId(scope.getScopeId());
         row.setContent(text);
         row.setSourceMsgId(sourceMsgId != null ? sourceMsgId : -1L);
-        row.setUserId(userId);
+        row.setUserId(userId != null ? userId : -1L);
         characterMemoryInstructionService.save(row);
+        return row;
     }
 
-    /**
-     * Apply uuid-keyed compression directives: a merge rewrites the kept row's content,
-     * then drops the folded rows; a delete soft-deletes the row. Directives referencing
-     * unknown uuids are ignored.
-     * <p>
-     * 应用按 uuid 编辑的压缩指令：合并=改写保留行内容、删除被并入行；删除=软删关系行。
-     * 未知 uuid 的指令被忽略。
-     */
     public void applyCompressionDirectives(InstructionCompressionDirectives directives,
                                            List<CharacterMemoryInstruction> aliveRules) {
         Map<String, CharacterMemoryInstruction> byUuid = aliveRules.stream()
@@ -189,8 +185,14 @@ public class InstructionMemoryService {
                 if (keepRow == null || StringUtils.isBlank(merge.getText())) {
                     continue;
                 }
-                characterMemoryInstructionService.upsertContent(merge.getKeep(),
-                        keepRow.getCharacterId(), merge.getText(), keepRow.getUserId());
+                MemoryScopeType scopeType = MemoryScopeType.fromValue(keepRow.getScopeType());
+                if (scopeType == MemoryScopeType.CHARACTER || keepRow.getScopeId() == null || keepRow.getScopeId() <= 0) {
+                    characterMemoryInstructionService.upsertContent(merge.getKeep(),
+                            keepRow.getCharacterId(), merge.getText(), keepRow.getUserId());
+                } else {
+                    characterMemoryInstructionService.upsertContent(merge.getKeep(),
+                            MemoryScope.of(scopeType, keepRow.getScopeId()), merge.getText(), keepRow.getUserId());
+                }
                 if (CollectionUtils.isNotEmpty(merge.getDrop())) {
                     for (String uuid : merge.getDrop()) {
                         if (byUuid.containsKey(uuid) && !uuid.equals(merge.getKeep())) {

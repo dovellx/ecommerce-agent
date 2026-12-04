@@ -4,8 +4,10 @@
 
 -- Install pgvector extension (https://github.com/pgvector/pgvector)
 -- Install Apache AGE extension (https://github.com/apache/age)
+-- Install pg_trgm extension for Hybrid RAG trigram keyword search
 -- CREATE EXTENSION IF NOT EXISTS vector;
 -- CREATE EXTENSION IF NOT EXISTS age;
+-- CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 SET client_encoding = 'UTF8';
 CREATE SCHEMA public;
@@ -341,6 +343,8 @@ CREATE TABLE adi_character_memory_episodic
     id            bigserial primary key,
     uuid          varchar(32) default ''               not null,
     character_id  bigint      default 0                not null,
+    scope_type    varchar(32) default 'CHARACTER'      not null,
+    scope_id      bigint      default 0                not null,
     content       text        default ''               not null,
     event_type    varchar(20) default ''               not null,
     importance    int         default 3                not null,
@@ -350,7 +354,8 @@ CREATE TABLE adi_character_memory_episodic
     word_count    int         GENERATED ALWAYS AS (char_length(content)) STORED not null,
     create_time   timestamp   default CURRENT_TIMESTAMP not null,
     update_time   timestamp   default CURRENT_TIMESTAMP not null,
-    is_deleted    boolean     default false            not null
+    is_deleted    boolean     default false            not null,
+    CONSTRAINT chk_memory_episodic_scope_type CHECK (scope_type IN ('CHARACTER', 'CUSTOMER', 'BOT'))
 );
 
 COMMENT ON TABLE  adi_character_memory_episodic IS 'Episodic character memory (append-only timeline events) - single source of truth for memory content and structured fields';
@@ -369,6 +374,7 @@ COMMENT ON COLUMN adi_character_memory_episodic.is_deleted IS 'Whether the recor
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_character_memory_episodic_uuid ON adi_character_memory_episodic (uuid);
 CREATE INDEX IF NOT EXISTS idx_character_memory_episodic_character_time ON adi_character_memory_episodic (character_id, create_time);
+CREATE INDEX IF NOT EXISTS idx_memory_episodic_scope_time ON adi_character_memory_episodic (scope_type, scope_id, create_time);
 
 DROP TRIGGER IF EXISTS trigger_character_memory_episodic_update_time ON adi_character_memory_episodic;
 CREATE TRIGGER trigger_character_memory_episodic_update_time
@@ -382,13 +388,16 @@ CREATE TABLE adi_character_memory_semantic
     id           bigserial primary key,
     uuid         varchar(32) default ''               not null,
     character_id bigint      default 0                not null,
+    scope_type   varchar(32) default 'CHARACTER'      not null,
+    scope_id     bigint      default 0                not null,
     content      text        default ''               not null,
     user_id      bigint      default -1               not null,
     hit_count    int         default 0                not null,
     word_count   int         GENERATED ALWAYS AS (char_length(content)) STORED not null,
     create_time  timestamp   default CURRENT_TIMESTAMP not null,
     update_time  timestamp   default CURRENT_TIMESTAMP not null,
-    is_deleted   boolean     default false            not null
+    is_deleted   boolean     default false            not null,
+    CONSTRAINT chk_memory_semantic_scope_type CHECK (scope_type IN ('CHARACTER', 'CUSTOMER', 'BOT'))
 );
 
 COMMENT ON TABLE  adi_character_memory_semantic IS 'Semantic character memory (mergeable facts about the user) - single source of truth for memory content';
@@ -404,6 +413,7 @@ COMMENT ON COLUMN adi_character_memory_semantic.is_deleted IS 'Whether the recor
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_character_memory_semantic_uuid ON adi_character_memory_semantic (uuid);
 CREATE INDEX IF NOT EXISTS idx_character_memory_semantic_character ON adi_character_memory_semantic (character_id);
+CREATE INDEX IF NOT EXISTS idx_memory_semantic_scope ON adi_character_memory_semantic (scope_type, scope_id);
 
 DROP TRIGGER IF EXISTS trigger_character_memory_semantic_update_time ON adi_character_memory_semantic;
 CREATE TRIGGER trigger_character_memory_semantic_update_time
@@ -417,13 +427,16 @@ CREATE TABLE adi_character_memory_instruction
     id            bigserial primary key,
     uuid          varchar(32) default ''               not null,
     character_id  bigint      default 0                not null,
+    scope_type    varchar(32) default 'CHARACTER'      not null,
+    scope_id      bigint      default 0                not null,
     content       text        default ''               not null,
     source_msg_id bigint      default -1               not null,
     user_id       bigint      default -1               not null,
     word_count    int         GENERATED ALWAYS AS (char_length(content)) STORED not null,
     create_time   timestamp   default CURRENT_TIMESTAMP not null,
     update_time   timestamp   default CURRENT_TIMESTAMP not null,
-    is_deleted    boolean     default false            not null
+    is_deleted    boolean     default false            not null,
+    CONSTRAINT chk_memory_instruction_scope_type CHECK (scope_type IN ('CHARACTER', 'CUSTOMER', 'BOT'))
 );
 
 COMMENT ON TABLE  adi_character_memory_instruction IS 'Instruction character memory (mergeable behaviour rules for the assistant) - single source of truth for memory content';
@@ -439,6 +452,7 @@ COMMENT ON COLUMN adi_character_memory_instruction.is_deleted IS 'Whether the re
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_character_memory_instruction_uuid ON adi_character_memory_instruction (uuid);
 CREATE INDEX IF NOT EXISTS idx_character_memory_instruction_character ON adi_character_memory_instruction (character_id);
+CREATE INDEX IF NOT EXISTS idx_memory_instruction_scope ON adi_character_memory_instruction (scope_type, scope_id);
 
 DROP TRIGGER IF EXISTS trigger_character_memory_instruction_update_time ON adi_character_memory_instruction;
 CREATE TRIGGER trigger_character_memory_instruction_update_time
@@ -818,10 +832,12 @@ create table adi_knowledge_base
     star_count             int           default 0                 not null,
     item_count             int           default 0                 not null,
     embedding_count        int           default 0                 not null,
+    biz_category           varchar(32)   default 'FAQ'             not null,
     api_key                varchar(200)  default ''                not null,
     create_time            timestamp     default CURRENT_TIMESTAMP not null,
     update_time            timestamp     default CURRENT_TIMESTAMP not null,
-    is_deleted             boolean       default false             not null
+    is_deleted             boolean       default false             not null,
+    CONSTRAINT chk_adi_kb_biz_category CHECK (biz_category IN ('PRODUCT', 'POLICY', 'PROMOTION', 'FAQ'))
 );
 
 comment on table adi_knowledge_base is 'Knowledge Base';
@@ -851,6 +867,8 @@ comment on column adi_knowledge_base.create_time is 'Creation time';
 comment on column adi_knowledge_base.update_time is 'Last update time';
 comment on column adi_knowledge_base.is_deleted is 'Whether the record is soft-deleted';
 comment on column adi_knowledge_base.api_key is 'API key for external system integration (AES encrypted)';
+comment on column adi_knowledge_base.biz_category is 'E-commerce KB business category tag: PRODUCT | POLICY | PROMOTION | FAQ';
+create index if not exists idx_adi_kb_biz_category on adi_knowledge_base (biz_category);
 
 create trigger trigger_kb_update_time
     before update
@@ -976,6 +994,7 @@ create unique index uk_document_segment_uuid on adi_document_segment (uuid);
 create index idx_document_segment_doc on adi_document_segment (doc_uuid, position);
 create index idx_document_segment_embedding on adi_document_segment (embedding_id);
 create index idx_document_segment_kb on adi_document_segment (kb_uuid);
+create index if not exists idx_document_segment_content_trgm on adi_document_segment using gin (content gin_trgm_ops);
 
 create trigger trigger_document_segment_update_time
     before update
@@ -1018,6 +1037,7 @@ create unique index uk_document_segment_question_uuid on adi_document_segment_qu
 create index idx_document_segment_question_answer on adi_document_segment_question (answer_segment_id, position);
 create index idx_document_segment_question_doc on adi_document_segment_question (doc_uuid);
 create index idx_document_segment_question_embedding on adi_document_segment_question (embedding_id);
+create index if not exists idx_document_segment_question_content_trgm on adi_document_segment_question using gin (content gin_trgm_ops);
 
 create trigger trigger_document_segment_question_update_time
     before update

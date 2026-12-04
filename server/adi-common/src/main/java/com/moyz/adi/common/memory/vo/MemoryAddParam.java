@@ -7,66 +7,99 @@ import lombok.Getter;
 /**
  * Parameters for long-term memory add operation.
  * <p>
- * 长期记忆添加操作的参数。
+ * 支持解耦后的按作用域分发：
+ * <ul>
+ *   <li>传统角色模式：传 {@code characterId}，三通道自动归属 {@code CHARACTER:characterId}</li>
+ *   <li>电商客服模式：传 {@code semanticScope/episodicScope = CUSTOMER:customerId}、{@code instructionScope = BOT:botId}，彻底脱离 {@code characterId}</li>
+ * </ul>
+ * </p>
  */
 @Getter
 @Builder
 public class MemoryAddParam {
 
     /**
-     * Character ID to associate memory with.
-     * <p>
-     * 关联记忆的角色 ID。
+     * Character ID to associate memory with (legacy character chat mode; optional when scopes are provided).
      */
     private final Long characterId;
 
     /**
+     * 语义记忆作用域（如买家画像 MemoryScope.ofCustomer(customerId)）。未传时回退至 CHARACTER:characterId。
+     */
+    private final MemoryScope semanticScope;
+
+    /**
+     * 情景记忆作用域（如买家近期事件 MemoryScope.ofCustomer(customerId)）。未传时回退至 CHARACTER:characterId。
+     */
+    private final MemoryScope episodicScope;
+
+    /**
+     * 指令记忆作用域（如客服口径指令 MemoryScope.ofBot(botId)）。未传时回退至 CHARACTER:characterId。
+     */
+    private final MemoryScope instructionScope;
+
+    /**
+     * 是否跳过指令记忆提取（如买家普通对话仅提炼买家画像，防止买家话术污染机器人全局口径）。
+     */
+    private final boolean skipInstructionExtraction;
+
+    /**
      * LLM model platform name.
-     * <p>
-     * LLM 模型平台名称。
      */
     private final String modelPlatform;
 
     /**
      * LLM model name.
-     * <p>
-     * LLM 模型名称。
      */
     private final String modelName;
 
     /**
      * User's original message.
-     * <p>
-     * 用户的原始消息。
      */
     private final String userMessage;
 
     /**
      * Assistant's reply message.
-     * <p>
-     * 助手的回复消息。
      */
     private final String assistantMessage;
 
     /**
-     * Current user (passed explicitly to avoid ThreadLocal issues in async context).
-     * <p>
-     * 当前用户（显式传入，避免异步线程中 ThreadLocal 不可用的问题）。
+     * Current user (passed explicitly to avoid ThreadLocal issues in async context; nullable for C-end visitors).
      */
     private final User user;
 
     /**
      * Whether the LLM model is free for the user.
-     * <p>
-     * LLM 模型对用户是否免费。
      */
     private final boolean isFreeToken;
 
     /**
-     * Source message ID this memory is derived from. Used to set episodic
-     * metadata and to deduplicate when the same message is replayed.
-     * <p>
-     * 关联的源消息 ID。用于 episodic metadata 以及同一消息重发的幂等校验。
+     * Source message ID this memory is derived from.
      */
     private final Long sourceMsgId;
+
+    public MemoryScope resolveSemanticScope() {
+        if (semanticScope != null) {
+            return semanticScope;
+        }
+        return characterId != null ? MemoryScope.ofCharacter(characterId) : null;
+    }
+
+    public MemoryScope resolveEpisodicScope() {
+        if (episodicScope != null) {
+            return episodicScope;
+        }
+        return characterId != null ? MemoryScope.ofCharacter(characterId) : null;
+    }
+
+    public MemoryScope resolveInstructionScope() {
+        if (instructionScope != null) {
+            return instructionScope;
+        }
+        return characterId != null ? MemoryScope.ofCharacter(characterId) : null;
+    }
+
+    public Long resolveOwnerUserId() {
+        return user != null && user.getId() != null ? user.getId() : -1L;
+    }
 }

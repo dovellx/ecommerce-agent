@@ -29,6 +29,14 @@ public class CharacterMemoryEpisodic extends BaseEntity {
     @TableField("character_id")
     private Long characterId;
 
+    @Schema(title = "记忆作用域类型: CHARACTER/CUSTOMER/BOT | Memory Scope Type")
+    @TableField("scope_type")
+    private String scopeType;
+
+    @Schema(title = "记忆作用域主体ID | Memory Scope Owner ID")
+    @TableField("scope_id")
+    private Long scopeId;
+
     @Schema(title = "记忆内容 | Content")
     @TableField("content")
     private String content;

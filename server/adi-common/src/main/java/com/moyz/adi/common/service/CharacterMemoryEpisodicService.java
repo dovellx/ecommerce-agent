@@ -3,6 +3,7 @@ package com.moyz.adi.common.service;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.entity.CharacterMemoryEpisodic;
 import com.moyz.adi.common.mapper.CharacterMemoryEpisodicMapper;
+import com.moyz.adi.common.memory.vo.MemoryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,24 @@ public class CharacterMemoryEpisodicService extends ServiceImpl<CharacterMemoryE
                 .eq(CharacterMemoryEpisodic::getIsDeleted, false)
                 .orderByDesc(CharacterMemoryEpisodic::getCreateTime)
                 .last("limit " + limit)
+                .list();
+    }
+
+    /**
+     * 按解耦作用域倒序返回最近 N 条情景事件（如按 CUSTOMER:customerId 查买家近期事件）。
+     */
+    public List<CharacterMemoryEpisodic> listRecentByScope(MemoryScope scope, int limit) {
+        int safeLimit = Math.max(1, limit);
+        if (scope.isCharacter()) {
+            return listRecentByCharacter(scope.getScopeId(), safeLimit);
+        }
+        return lambdaQuery()
+                .eq(CharacterMemoryEpisodic::getScopeType, scope.getScopeType().getValue())
+                .eq(CharacterMemoryEpisodic::getScopeId, scope.getScopeId())
+                .eq(CharacterMemoryEpisodic::getIsDeleted, false)
+                .orderByDesc(CharacterMemoryEpisodic::getCreateTime)
+                .orderByDesc(CharacterMemoryEpisodic::getId)
+                .last("limit " + safeLimit)
                 .list();
     }
 
