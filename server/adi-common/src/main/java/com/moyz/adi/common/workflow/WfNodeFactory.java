@@ -6,8 +6,9 @@ import com.moyz.adi.common.workflow.node.AbstractWfNode;
 import com.moyz.adi.common.workflow.node.EndNode;
 import com.moyz.adi.common.workflow.node.agent.AgentNode;
 import com.moyz.adi.common.workflow.node.answer.LLMAnswerNode;
+import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.workflow.node.classifier.ClassifierNode;
-import com.moyz.adi.common.workflow.node.openaiimage.OpenAiImageNode;
 import com.moyz.adi.common.workflow.node.documentextractor.DocumentExtractorNode;
 import com.moyz.adi.common.workflow.node.faqextractor.FaqExtractorNode;
 import com.moyz.adi.common.workflow.node.google.GoogleNode;
@@ -19,12 +20,15 @@ import com.moyz.adi.common.workflow.node.mailsender.MailSendNode;
 import com.moyz.adi.common.workflow.node.start.StartNode;
 import com.moyz.adi.common.workflow.node.switcher.SwitcherNode;
 import com.moyz.adi.common.workflow.node.template.TemplateNode;
-import com.moyz.adi.common.workflow.node.imagegenerator.ImageGeneratorNode;
 
 public class WfNodeFactory {
     public static AbstractWfNode create(WorkflowComponent wfComponent, WorkflowNode nodeDefinition, WfState wfState, WfNodeState nodeState) {
+        WfComponentNameEnum componentName = WfComponentNameEnum.getByName(wfComponent.getName());
+        if (null == componentName) {
+            throw new BaseException(ErrorEnum.B_WF_NODE_DEFINITION_NOT_FOUND);
+        }
         AbstractWfNode wfNode = null;
-        switch (WfComponentNameEnum.getByName(wfComponent.getName())) {
+        switch (componentName) {
             case START:
                 wfNode = new StartNode(wfComponent, nodeDefinition, wfState, nodeState);
                 break;
@@ -54,12 +58,6 @@ public class WfNodeFactory {
                 break;
             case GOOGLE_SEARCH:
                 wfNode = new GoogleNode(wfComponent, nodeDefinition, wfState, nodeState);
-                break;
-            case OPENAI_IMAGE:
-                wfNode = new OpenAiImageNode(wfComponent, nodeDefinition, wfState, nodeState);
-                break;
-            case IMAGE_GENERATOR:
-                wfNode = new ImageGeneratorNode(wfComponent, nodeDefinition, wfState, nodeState);
                 break;
             case HUMAN_FEEDBACK:
                 wfNode = new HumanFeedbackNode(wfComponent, nodeDefinition, wfState, nodeState);

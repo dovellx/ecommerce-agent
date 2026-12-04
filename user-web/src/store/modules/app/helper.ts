@@ -14,10 +14,8 @@ export interface AppState {
 
   selectedSearchEngine: string
   selectedLLM: AiModelInfo
-  selectedImageModel: AiModelInfo
   searchEngines: SearchEngineInfo[]
   llms: AiModelInfo[]
-  imageModels: AiModelInfo[]
   sysConfigInfo: SysConfigInfo
 }
 
@@ -28,10 +26,8 @@ export function defaultSetting(): AppState {
     language: '',
     selectedSearchEngine: '',
     selectedLLM: emptyAiModel(),
-    selectedImageModel: emptyAiModel(),
     searchEngines: [],
     llms: [],
-    imageModels: [],
     sysConfigInfo: emptySysConfigInfo(),
   }
 }

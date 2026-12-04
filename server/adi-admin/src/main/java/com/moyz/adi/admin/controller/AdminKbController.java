@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.KbEditReq;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.KbInfoResp;
 import com.moyz.adi.common.dto.KbSearchReq;
 import com.moyz.adi.common.service.KnowledgeBaseService;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
  * Knowledge Base
  */
 @Tag(name = "知识库管理 | Knowledge Base Management", description = "知识库管理 | Knowledge Base Management")
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/kb")
 @Validated

@@ -24,7 +24,7 @@ public class PrivilegeUtil {
 
     public static <T> T checkAndGet(Long id, String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, ErrorEnum exceptionMessage) {
         T target;
-        if (Boolean.TRUE.equals(ThreadContext.getCurrentUser().getIsAdmin())) {
+        if (ThreadContext.getCurrentUser().isSuperAdmin()) {
             target = lambdaQueryChainWrapper
                     .eq(null != id, COLUMN_NAME_ID, id)
                     .eq(null != uuid, COLUMN_NAME_UUID, uuid)

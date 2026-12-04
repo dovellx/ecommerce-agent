@@ -12,10 +12,6 @@ public enum WfComponentNameEnum {
 
     LLM_ANSWER("Answer"),
 
-    OPENAI_IMAGE("OpenAiImage"),
-
-    IMAGE_GENERATOR("ImageGenerator"),
-
     DOCUMENT_EXTRACTOR("DocumentExtractor"),
 
     KEYWORD_EXTRACTOR("KeywordExtractor"),

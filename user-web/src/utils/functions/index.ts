@@ -119,33 +119,6 @@ export function emptyAiModel() {
   }
 }
 
-export function emptyDraw() {
-  return {
-    id: 0,
-    uuid: '',
-    prompt: '',
-    createTime: format(new Date(), 'yyyy-MM-dd HH:mm:ss'),
-    interactingMethod: 1,
-    processStatus: 1,
-    processStatusRemark: '',
-    originalImageUuid: '',
-    originalImageUrl: '',
-    maskImageUuid: '',
-    maskImageUrl: '',
-    imageUuids: [],
-    imageUrls: [],
-    isPublic: false,
-    isStar: false,
-    aiModelName: '',
-    aiModelPlatform: '',
-    starCount: 0,
-    userUuid: '',
-    userName: '',
-    dynamicParams: {} as any,
-    duration: 0,
-  }
-}
-
 export function emptyWorkflowInfo() {
   return {
     id: '',
@@ -293,24 +266,6 @@ export function emptyChatMessage(): Chat.ChatMessage {
   }
 }
 
-export function calcImageUrls(draw: Chat.Draw) {
-  // draw.imageUrls = draw.imageUuids.map((item) => {
-  //   if (draw.isPublic)
-  //     return `/draw/public/image/${draw.uuid}/${item}`
-  //   else
-  //     return `/image/${item}`
-  // })
-  for (let i = 0; i < draw.imageUrls.length; i++) {
-    const url = draw.imageUrls[i]
-    if (!url.includes('http')) {
-      if (draw.isPublic)
-        draw.imageUrls[i] = `/api/draw/public/image/${draw.uuid}/${changeFileUrlToUuid(url)}`
-      else
-        draw.imageUrls[i] = `/api${url}`
-    }
-  }
-}
-
 export function getRealFileUrl(fileUrl: string) {
   if (!fileUrl.includes('http') && !fileUrl.includes('/api'))
     return `/api${fileUrl}`
@@ -325,8 +280,6 @@ export function emptyQuota(): User.Config {
       requestTimesByMonth: 0,
       tokenByDay: 0,
       tokenByMonth: 0,
-      drawByDay: 0,
-      drawByMonth: 0,
     },
     quotaCost: {
       paidRequestTimes: {
@@ -337,10 +290,6 @@ export function emptyQuota(): User.Config {
         todayTokenCost: 0,
         monthTokenCost: 0,
       },
-      paidDrawTimes: {
-        todayDrawTimes: 0,
-        monthDrawTimes: 0,
-      },
       freeTokenCost: {
         todayTokenCost: 0,
         monthTokenCost: 0,
@@ -348,10 +297,6 @@ export function emptyQuota(): User.Config {
       freeRequestTimes: {
         todayRequestTimes: 0,
         monthRequestTimes: 0,
-      },
-      freeDrawTimes: {
-        todayDrawTimes: 0,
-        monthDrawTimes: 0,
       },
     },
   }

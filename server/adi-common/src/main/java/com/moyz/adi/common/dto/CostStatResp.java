@@ -9,6 +9,4 @@ public class CostStatResp {
     private TokenCostStatistic paidTokenCost;
     private RequestTimesStatistic paidRequestTimes;
     private RequestTimesStatistic freeRequestTimes;
-    private DrawTimesStatistic paidDrawTimes;
-    private DrawTimesStatistic freeDrawTimes;
 }

@@ -84,7 +84,7 @@ public class ExtApiAuthFilter extends OncePerRequestFilter {
 
     /**
      * 根据资源类型选择验证方式
-     * draw/mcp 为用户级，使用 userExtApiKey 表验证
+     * mcp 为用户级，使用 userExtApiKey 表验证
      * character/knowledge/workflow 为资源级，使用对应资源表验证
      */
     private ExtApiService.ValidateResult validateByType(String rawKey, String type) {
@@ -101,7 +101,6 @@ public class ExtApiAuthFilter extends OncePerRequestFilter {
             case "character" -> ExtApiResourceType.CHARACTER;
             case "knowledge" -> ExtApiResourceType.KNOWLEDGE;
             case "workflow" -> ExtApiResourceType.WORKFLOW;
-            case "draw" -> ExtApiResourceType.DRAW;
             case "mcp" -> ExtApiResourceType.MCP;
             default -> null;
         };

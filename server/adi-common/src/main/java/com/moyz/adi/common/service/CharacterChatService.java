@@ -25,7 +25,7 @@ import com.moyz.adi.common.helper.SseManager;
 import com.moyz.adi.common.languagemodel.AbstractLLMService;
 import com.moyz.adi.common.languagemodel.data.LLMResponseContent;
 import com.moyz.adi.common.memory.longterm.LongTermMemoryService;
-import com.moyz.adi.common.memory.shortterm.MapDBChatMemoryStore;
+import com.moyz.adi.common.memory.shortterm.RedisChatMemoryStore;
 import com.moyz.adi.common.memory.vo.MemoryAddParam;
 import com.moyz.adi.common.rag.AdiEmbeddingStoreContentRetriever;
 import com.moyz.adi.common.rag.GraphStoreContentRetriever;
@@ -33,7 +33,6 @@ import com.moyz.adi.common.util.*;
 import com.moyz.adi.common.util.NumberUtil;
 import com.moyz.adi.common.vo.*;
 import dev.langchain4j.data.message.AiMessage;
-import dev.langchain4j.data.message.ChatMessage;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -102,6 +101,9 @@ public class CharacterChatService {
 
     @Resource
     private LLMCallRecordService llmCallRecordService;
+
+    @Resource
+    private RedisChatMemoryStore redisChatMemoryStore;
 
     @Resource
     private CharacterMemorySemanticService characterMemorySemanticService;
@@ -457,16 +459,15 @@ public class CharacterChatService {
 
         //Short-term memory
         if (Boolean.TRUE.equals(character.getUnderstandContextEnable())) {
-            MapDBChatMemoryStore mapDBChatMemoryStore = MapDBChatMemoryStore.getSingleton();
-            List<ChatMessage> messages = mapDBChatMemoryStore.getMessages(askReq.getCharacterUuid());
-            List<ChatMessage> newMessages = new ArrayList<>(messages);
             // reasoning_content is stored in AiMessage.thinking() via returnThinking(true),
             // and will be sent back to DeepSeek API via sendThinking(true) during multi-turn tool-call scenarios.
             // <p>
             // reasoning_content 通过 returnThinking(true) 存入 AiMessage.thinking()，
             // 并在多轮工具调用场景中通过 sendThinking(true) 自动回传 DeepSeek API。
-            newMessages.add(AiMessage.builder().text(response.getContent()).thinking(response.getThinkingContent()).build());
-            mapDBChatMemoryStore.updateMessages(askReq.getCharacterUuid(), newMessages);
+            redisChatMemoryStore.appendMessage(
+                    askReq.getCharacterUuid(),
+                    AiMessage.builder().text(response.getContent()).thinking(response.getThinkingContent()).build()
+            );
         }
 
         // Prefer the current model for long-term memory; fall back to getFirstEnableAndFree()

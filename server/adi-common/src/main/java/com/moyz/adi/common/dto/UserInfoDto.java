@@ -34,6 +34,8 @@ public class UserInfoDto{
 
     private Boolean isAdmin;
 
+    private String role;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

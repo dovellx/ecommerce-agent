@@ -14,6 +14,4 @@ public class UserQuota {
     private Integer tokenByMonth;
     private Integer requestTimesByDay;
     private Integer requestTimesByMonth;
-    private Integer drawByDay;
-    private Integer drawByMonth;
 }

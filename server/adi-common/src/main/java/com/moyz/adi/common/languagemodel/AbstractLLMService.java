@@ -13,7 +13,7 @@ import com.moyz.adi.common.interfaces.TriConsumer;
 import com.moyz.adi.common.languagemodel.data.InnerStreamChatParam;
 import com.moyz.adi.common.languagemodel.data.LLMException;
 import com.moyz.adi.common.languagemodel.data.LLMResponseContent;
-import com.moyz.adi.common.memory.shortterm.MapDBChatMemoryStore;
+import com.moyz.adi.common.memory.shortterm.RedisChatMemoryStore;
 import com.moyz.adi.common.rag.TokenEstimatorFactory;
 import com.moyz.adi.common.rag.TokenEstimatorThreadLocal;
 import com.moyz.adi.common.service.ModelHealthService;
@@ -66,6 +66,8 @@ public abstract class AbstractLLMService extends CommonModelService {
 
     protected StringRedisTemplate stringRedisTemplate;
 
+    protected RedisChatMemoryStore chatMemoryStore;
+
     //User#uuid => ttsJobInfo
     private final Cache<String, TtsJobInfo> ttsJobCache;
 
@@ -96,6 +98,13 @@ public abstract class AbstractLLMService extends CommonModelService {
             this.stringRedisTemplate = SpringUtil.getBean(StringRedisTemplate.class);
         }
         return this.stringRedisTemplate;
+    }
+
+    public RedisChatMemoryStore getChatMemoryStore() {
+        if (null == this.chatMemoryStore) {
+            this.chatMemoryStore = SpringUtil.getBean(RedisChatMemoryStore.class);
+        }
+        return this.chatMemoryStore;
     }
 
     public AbstractLLMService setProxyAddress(InetSocketAddress proxyAddress) {
@@ -414,7 +423,7 @@ public abstract class AbstractLLMService extends CommonModelService {
             //滑动窗口算法限制消息长度
             // Sliding window algorithm to limit message length
             TokenWindowChatMemory memory = TokenWindowChatMemory.builder()
-                    .chatMemoryStore(MapDBChatMemoryStore.getSingleton())
+                    .chatMemoryStore(getChatMemoryStore())
                     .id(memoryId)
                     .maxTokens(aiModel.getMaxInputTokens(), tokenCountEstimator)
                     .build();

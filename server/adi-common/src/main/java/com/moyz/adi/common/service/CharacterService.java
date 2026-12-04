@@ -87,6 +87,15 @@ public class CharacterService extends ServiceImpl<CharacterMapper, Character> {
                 .orderByDesc(Character::getId)
                 .last("limit " + sysConfigService.getCharacterMaxNum())
                 .list();
+        if (list.isEmpty()) {
+            createDefault(user.getId(), user.getLocale());
+            list = this.lambdaQuery()
+                    .eq(Character::getUserId, user.getId())
+                    .eq(Character::getIsDeleted, false)
+                    .orderByDesc(Character::getId)
+                    .last("limit " + sysConfigService.getCharacterMaxNum())
+                    .list();
+        }
         return MPPageUtil.convertToList(list, CharacterDto.class, (source, target) -> {
             setMcpToDto(source, target);
             setKbInfoToDto(source, target);

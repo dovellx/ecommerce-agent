@@ -73,4 +73,3 @@ local:
   thumbnails: ${local.base-data-path}/thumbnails/
   watermark-thumbnails: ${local.base-data-path}/watermark-thumbnails/
   tmp-images: ${local.base-data-path}/tmp-images/
-  chat-memory: ${local.base-data-path}/chat-memory/

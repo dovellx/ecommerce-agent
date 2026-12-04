@@ -21,11 +21,6 @@ export const useAppStore = defineStore('app-store', {
   state: (): AppState => getLocalSetting(),
 
   getters: {
-    imageModelByPrefix(state: AppState) {
-      return (prefix: string) => {
-        return state.imageModels.find(item => item.modelName.indexOf(prefix) === 0)
-      }
-    },
     getLLM(state: AppState) {
       return (modelId: string) => {
         return state.llms.find(item => item.modelId === modelId)
@@ -62,11 +57,6 @@ export const useAppStore = defineStore('app-store', {
           return freeLLM
         else
           return enableList[0]
-      }
-    },
-    getImageModelByName(state: AppState) {
-      return (name: string) => {
-        return state.imageModels.find(item => item.modelName === name)
       }
     },
     audioSynthesizerSide(state: AppState) {
@@ -127,12 +117,6 @@ export const useAppStore = defineStore('app-store', {
 
       this.recordState()
     },
-    setSelectedImageModel(selected: string) {
-      const selectedModel = this.imageModels.find(item => item.modelName === selected)
-      if (selectedModel)
-        this.selectedImageModel = selectedModel
-      this.recordState()
-    },
     setSearchEngines(engines: SearchEngineInfo[]) {
       engines.forEach((item) => {
         item.disabled = !item.enable
@@ -159,21 +143,6 @@ export const useAppStore = defineStore('app-store', {
         const selectedModel = this.llms.find(item => item.enable)
         if (selectedModel)
           this.selectedLLM = selectedModel
-      }
-      this.recordState()
-    },
-    setImageModels(imageModels: AiModelInfo[]) {
-      imageModels.forEach((item) => {
-        item.disabled = !item.enable
-        item.label = item.modelTitle || item.modelName
-        item.key = item.modelName
-        item.value = item.modelName
-      })
-      this.imageModels = imageModels
-      if (this.selectedImageModel.modelId === 'default') {
-        const selectedModel = this.imageModels.find(item => item.enable)
-        if (selectedModel)
-          this.selectedImageModel = selectedModel
       }
       this.recordState()
     },

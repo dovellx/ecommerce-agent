@@ -21,7 +21,6 @@ import java.io.Serializable;
         defaultImpl = NodeExecutionMetrics.class)
 @JsonSubTypes({
         @JsonSubTypes.Type(value = LLMMetrics.class, name = "llm"),
-        @JsonSubTypes.Type(value = ImageMetrics.class, name = "image"),
         @JsonSubTypes.Type(value = HttpRequestMetrics.class, name = "http_request"),
         @JsonSubTypes.Type(value = SearchMetrics.class, name = "search"),
         @JsonSubTypes.Type(value = KnowledgeRetrievalMetrics.class, name = "knowledge_retrieval"),

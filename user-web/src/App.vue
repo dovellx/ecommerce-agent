@@ -4,7 +4,7 @@ import type { MenuOption } from 'naive-ui'
 import type { Component } from 'vue'
 import { defineAsyncComponent, h, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { AppsOutline, ChatboxEllipsesOutline, ColorPaletteOutline, ImagesOutline, LibraryOutline, PersonCircleOutline, SettingsOutline } from '@vicons/ionicons5'
+import { AppsOutline, ChatboxEllipsesOutline, LibraryOutline, PersonCircleOutline, SettingsOutline } from '@vicons/ionicons5'
 import { ToolKit } from '@vicons/carbon'
 import { Prompt as PromptIcon } from '@vicons/tabler'
 import { NaiveProvider, PromptStore } from '@/components/common'
@@ -34,9 +34,7 @@ const showSetting = ref<boolean>(false)
 
 const menuKeyToRouteNames = new Map<string, string[]>(
   [
-    ['chat', ['Chat', 'ChatDetail']],
-    ['draw', ['Draw']],
-    ['gallery', ['Root', 'Gallery']],
+    ['chat', ['Root', 'Chat', 'ChatDetail']],
     ['knowledge-base', ['QAIndex', 'QADetail', 'KnowledgeBaseManage', 'KnowledgeBaseManageDetail']],
     ['workflow', ['WfDetail']],
     ['mcp', ['Mcp']],
@@ -63,34 +61,6 @@ const menuOptions: MenuOption[] = [
           },
         },
         { default: () => t('menu.chat') },
-      ),
-  },
-  {
-    key: 'menu-draw',
-    icon: renderIcon(ColorPaletteOutline),
-    label: () =>
-      h(
-        RouterLink,
-        {
-          to: {
-            name: 'Draw',
-          },
-        },
-        { default: () => t('menu.draw') },
-      ),
-  },
-  {
-    key: 'menu-gallery',
-    icon: renderIcon(ImagesOutline),
-    label: () =>
-      h(
-        RouterLink,
-        {
-          to: {
-            name: 'Gallery',
-          },
-        },
-        { default: () => t('menu.gallery') },
       ),
   },
   {
@@ -169,8 +139,6 @@ watch(
 onMounted(async () => {
   const llms = await api.loadLLMs<AiModelInfo[]>()
   appStore.setLLMs(llms.data)
-  const imageModels = await api.loadImageModels<AiModelInfo[]>()
-  appStore.setImageModels(imageModels.data)
   const engines = await api.loadSearchEngines<SearchEngineInfo[]>()
   appStore.setSearchEngines(engines.data)
   const sysConfig = await api.getSysConfig<SysConfigInfo>()

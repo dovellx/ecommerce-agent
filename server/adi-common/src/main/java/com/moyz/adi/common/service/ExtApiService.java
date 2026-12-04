@@ -331,13 +331,13 @@ public class ExtApiService {
     }
 
     private void checkOwnership(Long resourceUserId, User currentUser) {
-        if (!currentUser.getIsAdmin() && !currentUser.getId().equals(resourceUserId)) {
+        if (!currentUser.isSuperAdmin() && !currentUser.getId().equals(resourceUserId)) {
             throw new BaseException(A_USER_NOT_AUTH);
         }
     }
 
     private boolean checkOwnershipSilent(ExtApiResourceType resourceType, String uuid, User currentUser) {
-        if (currentUser.getIsAdmin()) {
+        if (currentUser.isSuperAdmin()) {
             return true;
         }
         Long resourceUserId = switch (resourceType) {

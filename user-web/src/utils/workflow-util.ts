@@ -33,10 +33,6 @@ export function createNewNode(
     createFaqExtractor(newWfNode)
   else if (component.name === 'KnowledgeRetrieval')
     createKnowledgeRetrieval(newWfNode)
-  else if (component.name === 'OpenAiImage')
-    createOpenAiImage(newWfNode)
-  else if (component.name === 'ImageGenerator')
-    createImageGenerator(newWfNode)
   else if (component.name === 'Google')
     createGoogle(newWfNode)
   else if (component.name === 'HumanFeedback')
@@ -283,33 +279,6 @@ function createKnowledgeRetrieval(node: Workflow.WorkflowNode) {
   }
 }
 
-function createOpenAiImage(node: Workflow.WorkflowNode) {
-  node.nodeConfig = {
-    prompt: '',
-    size: '1024x1024',
-    quality: 'standard',
-  }
-}
-
-function createImageGenerator(node: Workflow.WorkflowNode) {
-  const appStore = useAppStore()
-  // 通用画图节点:不限定平台,取首个可用图片模型
-  // Generic draw node: any platform; take the first available image model
-  const opts = appStore.imageModels
-  const firstModel = opts.length > 0 ? appStore.getImageModelByName(opts[0].modelName) : null
-  const firstProps = firstModel?.properties as ImageModelProperties | undefined
-  // 默认尺寸/质量取首个可选模型的第一档(properties 数据驱动;避免空 quality 传给 OpenAI)
-  // Default size/quality take the first option of the first available model (data-driven by
-  // properties; pre-filling quality avoids sending an empty string to OpenAI)
-  node.nodeConfig = {
-    model_name: opts.length > 0 ? opts[0].modelName : '',
-    prompt: '',
-    size: firstProps?.sizes?.length ? firstProps.sizes[0].value : '1024*1024',
-    quality: firstProps?.qualities?.length ? firstProps.qualities[0] : '',
-    seed: -1,
-  }
-}
-
 function createGoogle(node: Workflow.WorkflowNode) {
   node.nodeConfig = {
     query: '',
@@ -419,10 +388,6 @@ export function getIconByComponentName(name: string) {
       return 'oui:logstash-if'
     case 'template':
       return 'carbon:prompt-template'
-    case 'openaiimage':
-      return 'solar:pallete-2-linear'
-    case 'imagegenerator':
-      return 'solar:pallete-2-linear'
     case 'google':
       return 'ri:google-line'
     case 'humanfeedback':
@@ -460,10 +425,6 @@ export function getIconClassByComponentName(name: string) {
       return 'text-yellow-900'
     case 'template':
       return 'text-sky-800'
-    case 'openaiimage':
-      return 'text-fuchsia-700'
-    case 'imagegenerator':
-      return 'text-fuchsia-700'
     case 'google':
       return 'text-emerald-900'
     case 'humanfeedback':

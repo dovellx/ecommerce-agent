@@ -131,13 +131,6 @@ declare namespace Workflow {
     modelPlatform?: string
   }
 
-  // 图片生成节点指标 | Image generation node metrics
-  interface ImageMetrics extends NodeExecutionMetrics {
-    type: 'image'
-    imageModelName?: string
-    imageSize?: string
-  }
-
   // HTTP 请求节点指标 | HTTP request node metrics
   interface HttpRequestMetrics extends NodeExecutionMetrics {
     type: 'http_request'
@@ -178,7 +171,7 @@ declare namespace Workflow {
     characterUuid?: string
   }
 
-  type AnyNodeMetrics = LLMMetrics | AgentMetrics | ImageMetrics | HttpRequestMetrics
+  type AnyNodeMetrics = LLMMetrics | AgentMetrics | HttpRequestMetrics
     | SearchMetrics | KnowledgeRetrievalMetrics | MailMetrics | DocumentMetrics
 
   interface WorkflowState {
@@ -330,20 +323,6 @@ declare namespace Workflow {
     country: string
     language: string
     top_n: number
-  }
-
-  interface NodeConfigOpenAiImage implements NodeConfig {
-    prompt: string
-    size: string
-    quality: string
-  }
-
-  interface NodeConfigImageGenerator implements NodeConfig {
-    model_name: string
-    prompt: string
-    size: string
-    seed: number
-    quality?: string
   }
 
   interface NodeConfigHumanFeedback implements NodeConfig {

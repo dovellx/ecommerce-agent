@@ -1,6 +1,8 @@
 package com.moyz.adi.admin.controller;
 
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.StatisticDto;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.service.StatisticService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "统计数据 | Statistics", description = "统计数据 | Statistics")
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/statistic")
 @Validated
@@ -27,7 +30,6 @@ public class StatisticController {
         result.setUserStatistic(statisticService.calUserStat());
         result.setTokenCostStatistic(statisticService.calTokenCostStat());
         result.setCharacterStatistic(statisticService.calCharacterStatistic());
-        result.setImageCostStatistic(statisticService.calImageCostStat());
         return result;
     }
 }

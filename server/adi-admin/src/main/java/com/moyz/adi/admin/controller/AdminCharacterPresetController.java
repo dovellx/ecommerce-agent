@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.CharacterPresetAddReq;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.CharacterPresetEditReq;
 import com.moyz.adi.common.dto.CharacterPresetSearchReq;
 import com.moyz.adi.common.entity.CharacterPreset;
@@ -15,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "对话预设管理 | Character Preset Management", description = "对话预设管理 | Character Preset Management")
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/character-preset")
 @Validated

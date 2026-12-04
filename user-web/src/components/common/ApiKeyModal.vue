@@ -34,7 +34,7 @@ const showingRaw = ref(false)
 const justGenerated = ref(false)
 const canManage = ref(false)
 
-const isUserLevelKeyType = computed(() => ['draw', 'mcp'].includes(props.type))
+const isUserLevelKeyType = computed(() => ['mcp'].includes(props.type))
 
 const isLoggedIn = computed(() => !!authStore.token)
 

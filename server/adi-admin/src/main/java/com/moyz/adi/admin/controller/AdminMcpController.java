@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.base.ThreadContext;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.mcp.McpAddOrEditReq;
 import com.moyz.adi.common.dto.mcp.McpSearchReq;
 import com.moyz.adi.common.entity.Mcp;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 * MCP information can only be maintained by system administrators
  * MCP信息只能由系统管理员进行维护
  */
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/mcp")
 @Validated

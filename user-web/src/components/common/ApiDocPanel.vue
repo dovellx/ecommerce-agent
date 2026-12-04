@@ -6,7 +6,6 @@ import { t } from '@/locales'
 import { useCharacterDoc } from '@/hooks/api-doc/useCharacterDoc'
 import { useKnowledgeDoc } from '@/hooks/api-doc/useKnowledgeDoc'
 import { useWorkflowDoc } from '@/hooks/api-doc/useWorkflowDoc'
-import { useDrawDoc } from '@/hooks/api-doc/useDrawDoc'
 import { useMcpDoc } from '@/hooks/api-doc/useMcpDoc'
 
 interface Props {
@@ -30,8 +29,6 @@ const endpointInfo = computed(() => {
     return useCharacterDoc(urlBase)
   if (props.type === 'knowledge')
     return useKnowledgeDoc(urlBase)
-  if (props.type === 'draw')
-    return useDrawDoc(urlBase)
   if (props.type === 'mcp')
     return useMcpDoc(urlBase)
   return useWorkflowDoc(urlBase, props.wfInputDefs)

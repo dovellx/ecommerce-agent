@@ -28,4 +28,6 @@ public class UserAddReq {
     private Integer quotaByImageMonthly;
 
     private Boolean isAdmin;
+
+    private String role;
 }

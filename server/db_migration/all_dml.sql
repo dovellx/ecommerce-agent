@@ -3,9 +3,9 @@
 -- ============================================================
 
 -- 管理员账号：catkeeper@aideepin.com  密码：123456
-INSERT INTO adi_user (name, password, uuid, email, user_status, is_admin)
+INSERT INTO adi_user (name, password, uuid, email, user_status, is_admin, role)
 VALUES ('catkeeper', '$2a$10$z44gncmQk6xCBCeDx55gMe1Zc8uYtOKcoT4/HE2F92VcF7wP2iquG',
-        replace(gen_random_uuid()::text, '-', ''), 'catkeeper@aideepin.com', 2, true);
+        replace(gen_random_uuid()::text, '-', ''), 'catkeeper@aideepin.com', 2, true, 'ADMIN');
 
 -- 配置信息
 -- https://api-docs.deepseek.com/zh-cn/

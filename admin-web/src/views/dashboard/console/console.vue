@@ -205,48 +205,6 @@
           </template>
         </NCard>
       </n-grid-item>
-      <n-grid-item>
-        <NCard
-          :title="t('dashboard.imageConsumption')"
-          :segmented="{ content: true, footer: true }"
-          size="small"
-          :bordered="false"
-        >
-          <template #header-extra>
-            <n-tag type="success">{{ t('dashboard.day') }}</n-tag>
-          </template>
-          <div class="flex justify-between px-1 py-1">
-            <n-skeleton v-if="loading" :width="100" size="medium" />
-            <CountTo
-              v-else-if="imageCostStatistic.todayCost > 0"
-              :startVal="0"
-              :endVal="imageCostStatistic.todayCost"
-              class="text-3xl"
-            />
-            <div v-else class="text-3xl">
-              {{ imageCostStatistic.todayCost }}
-            </div>
-          </div>
-          <template #footer>
-            <div class="flex justify-between">
-              <n-skeleton v-if="loading" :width="100" size="medium" />
-              <template v-else>
-                <div class="text-sn">{{ t('dashboard.monthlyConsumption') }}</div>
-                <div class="text-sn">
-                  <CountTo
-                    v-if="imageCostStatistic.monthCost > 0"
-                    :startVal="0"
-                    :endVal="Number(imageCostStatistic.monthCost)"
-                  />
-                  <div v-else class="text-sn">
-                    {{ imageCostStatistic.monthCost }}
-                  </div>
-                </div>
-              </template>
-            </div>
-          </template>
-        </NCard>
-      </n-grid-item>
     </n-grid>
   </div>
 </template>
@@ -274,11 +232,6 @@
     monthTokenCost: number
   }
 
-  interface ImageCostStatistic {
-    todayCost: number
-    monthCost: number
-  }
-
   interface CharacterStatistic {
     todayCreated: number
     total: number
@@ -288,7 +241,6 @@
   const userStatistic = ref({} as UserStatistic)
   const kbStatistic = ref({} as KbStatistic)
   const tokenCostStatistic = ref({} as TokenCostStatistic)
-  const imageCostStatistic = ref({} as ImageCostStatistic)
   const characterStatistic = ref({} as CharacterStatistic)
 
   onMounted(async () => {
@@ -296,7 +248,6 @@
     userStatistic.value = resp.userStatistic
     kbStatistic.value = resp.kbStatistic
     tokenCostStatistic.value = resp.tokenCostStatistic
-    imageCostStatistic.value = resp.imageCostStatistic
     characterStatistic.value = resp.characterStatistic
     loading.value = false
   })

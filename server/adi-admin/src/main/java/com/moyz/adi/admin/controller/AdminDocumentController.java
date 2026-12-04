@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.KbDocumentBaseEditReq;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.KbDocumentDto;
 import com.moyz.adi.common.service.KbDocumentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
  * Knowledge Base Document
  */
 @Tag(name = "知识库文档管理 | Knowledge Base Document Management", description = "知识库文档管理 | Knowledge Base Document Management")
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/document")
 @Validated

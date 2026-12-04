@@ -9,5 +9,4 @@ public class StatisticDto {
     private KbStatistic kbStatistic;
     private TokenCostStatistic tokenCostStatistic;
     private CharacterStatistic characterStatistic;
-    private ImageCostStatistic imageCostStatistic;
 }

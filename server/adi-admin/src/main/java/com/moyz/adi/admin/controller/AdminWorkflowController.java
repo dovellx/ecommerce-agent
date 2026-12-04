@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.workflow.WfSearchReq;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.workflow.WorkflowResp;
 import com.moyz.adi.common.service.WorkflowService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "工作流管理 | Workflow Management", description = "工作流管理 | Workflow Management")
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/workflow")
 @Validated

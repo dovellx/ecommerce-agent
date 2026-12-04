@@ -27,4 +27,6 @@ public class UserEditReq {
     private Integer quotaByImageMonthly;
 
     private Boolean isAdmin;
+
+    private String role;
 }

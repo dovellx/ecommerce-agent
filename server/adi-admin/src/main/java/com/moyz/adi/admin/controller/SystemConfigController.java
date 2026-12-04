@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.SysConfigDto;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.SysConfigEditDto;
 import com.moyz.adi.common.dto.SysConfigSearchReq;
 import com.moyz.adi.common.entity.SysConfig;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @Tag(name = "系统配置管理 | System Config Management", description = "系统配置管理 | System Config Management")
+@RequireRoles(UserRoleEnum.ADMIN)
 @RestController
 @RequestMapping("/admin/sys-config")
 @Validated

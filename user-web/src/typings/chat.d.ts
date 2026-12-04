@@ -159,67 +159,6 @@ declare namespace Chat {
 		prompt: string
 	}
 
-	interface DrawState {
-		loadingUuid: string
-		loading: boolean
-		myDraws: Draw[] //倒序，队尾的为最新数据
-	}
-
-
-	interface Draw {
-		id?: number
-		uuid: string
-		prompt: string
-		aiModelName: string
-		originalImageUuid?: string
-		originalImageUrl: string
-		maskImageUuid?: string
-		maskImageUrl: string
-		interactingMethod: number
-		processStatus: number   //1:processing,2:fail,3:success
-		processStatusRemark: string
-
-		aiModelPlatform: string
-		//绘图成功后生成的图片
-		imageUuids: string[]
-		imageUrls: string[]
-		createTime: string
-		isPublic: boolean
-		isStar: boolean
-		starCount: number
-		userUuid: string
-		userName: string
-		dynamicParams: any
-		duration?: number
-	}
-
-	interface DrawListResp {
-		minId: number
-		draws: Draw[]
-	}
-
-	interface DrawComment {
-		uuid: string
-		userUuid: string
-		userName: string
-		drawUuid: string
-		remark: string
-		createTime: string
-	}
-
-	interface DrawCommentsResp {
-		records: Chat.DrawComment[]
-		total: number
-		current: number
-	}
-
-	interface GalleryState {
-		loadingUuid: string
-		loading: boolean
-		publicDraws: Draw[]
-		myStarDraws: Draw[]
-	}
-
 	 interface MemoryEmbedding {
     embeddingId: string
     text: string

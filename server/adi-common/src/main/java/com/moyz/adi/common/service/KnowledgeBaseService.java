@@ -21,7 +21,7 @@ import com.moyz.adi.common.helper.LLMContext;
 import com.moyz.adi.common.helper.SseManager;
 import com.moyz.adi.common.languagemodel.AbstractLLMService;
 import com.moyz.adi.common.mapper.KnowledgeBaseMapper;
-import com.moyz.adi.common.memory.shortterm.MapDBChatMemoryStore;
+import com.moyz.adi.common.memory.shortterm.RedisChatMemoryStore;
 import com.moyz.adi.common.rag.*;
 import com.moyz.adi.common.util.*;
 import com.moyz.adi.common.util.NumberUtil;
@@ -109,6 +109,9 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
     @Resource
     private LLMCallRecordService llmCallRecordService;
+
+    @Resource
+    private RedisChatMemoryStore redisChatMemoryStore;
 
     public KnowledgeBase saveOrUpdate(KbEditReq kbEditReq) {
         boolean isEdit = null != kbEditReq.getId() && kbEditReq.getId() > 0;
@@ -773,11 +776,11 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
      * elsewhere in the same request. Reading short-term memory is best-effort: on failure it is treated as 0
      * and does not affect the main flow.</p>
      */
-    private static int computeReservedTokens(String memoryId, String systemMessage) {
+    private int computeReservedTokens(String memoryId, String systemMessage) {
         TokenCountEstimator tokenizer = TokenEstimatorFactory.create(TokenEstimatorThreadLocal.getTokenEstimator());
         int tokens = 0;
         try {
-            List<ChatMessage> messages = MapDBChatMemoryStore.getSingleton().getMessages(memoryId);
+            List<ChatMessage> messages = redisChatMemoryStore.getMessages(memoryId);
             if (messages != null && !messages.isEmpty()) {
                 tokens += tokenizer.estimateTokenCountInMessages(messages);
             }

@@ -105,12 +105,10 @@ public class WorkflowComponentService extends ServiceImpl<WorkflowComponentMappe
     public List<WorkflowComponent> listAvailable() {
         List<WorkflowComponent> components = self.getAllEnable();
         boolean googleEnabled = SearchEngineServiceContext.getService(AdiConstant.SearchEngineName.GOOGLE).isEnabled();
-        if (!googleEnabled) {
-            return components.stream()
-                    .filter(c -> !WfComponentNameEnum.GOOGLE_SEARCH.getName().equals(c.getName()))
-                    .toList();
-        }
-        return components;
+        return components.stream()
+                .filter(c -> WfComponentNameEnum.getByName(c.getName()) != null)
+                .filter(c -> googleEnabled || !WfComponentNameEnum.GOOGLE_SEARCH.getName().equals(c.getName()))
+                .toList();
     }
 
     @Cacheable(cacheNames = WORKFLOW_COMPONENT_START_KEY)

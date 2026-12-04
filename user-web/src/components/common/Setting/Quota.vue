@@ -54,27 +54,6 @@ const props = defineProps<Props>()
               </NCol>
             </NRow>
           </NCard>
-
-          <NCard :title="t('setting.imageGenerate')">
-            <NRow>
-              <NCol :span="8">
-                <NStatistic :label="t('setting.todayDrawCount')" :value="props.userConfig?.quotaCost.paidDrawTimes.todayDrawTimes ?? '-'">
-                  <template #suffix>
-                    / {{ props.userConfig?.userQuota.drawByDay ?? "-" }}
-                  </template>
-                </NStatistic>
-              </NCol>
-            </NRow>
-            <NRow>
-              <NCol :span="8">
-                <NStatistic :label="t('setting.monthDrawCount')" :value="props.userConfig?.quotaCost.paidDrawTimes.monthDrawTimes ?? '-'">
-                  <template #suffix>
-                    / {{ props.userConfig?.userQuota.drawByMonth ?? "-" }}
-                  </template>
-                </NStatistic>
-              </NCol>
-            </NRow>
-          </NCard>
         </div>
       </NTabPane>
       <NTabPane name="Free" :tab="t('setting.freeModel')">
@@ -100,18 +79,6 @@ const props = defineProps<Props>()
               </NCol>
               <NCol :span="12">
                 <NStatistic :label="t('setting.monthTokenCost')" :value="props.userConfig?.quotaCost.freeTokenCost.monthTokenCost ?? '-'" />
-              </NCol>
-            </NRow>
-          </NCard>
-          <NCard :title="t('setting.imageGenerate')">
-            <NRow>
-              <NCol :span="8">
-                <NStatistic :label="t('setting.todayDrawCount')" :value="props.userConfig?.quotaCost.freeDrawTimes.todayDrawTimes ?? '-'" />
-              </NCol>
-            </NRow>
-            <NRow>
-              <NCol :span="8">
-                <NStatistic :label="t('setting.monthDrawCount')" :value="props.userConfig?.quotaCost.freeDrawTimes.monthDrawTimes ?? '-'" />
               </NCol>
             </NRow>
           </NCard>

@@ -274,85 +274,6 @@ function promptEdit<T>(id: number, title: string, remark: string) {
   })
 }
 
-function fetchDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/${uuid}`,
-  })
-}
-
-function fetchNewerPublicDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/newer-public/${uuid}`,
-  })
-}
-
-function fetchOlderPublicDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/older-public/${uuid}`,
-  })
-}
-
-function fetchNewerStarredDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/newer-starred/${uuid}`,
-  })
-}
-
-function fetchOlderStarredDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/older-starred/${uuid}`,
-  })
-}
-
-function fetchNewerMineDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/newer-mine/${uuid}`,
-  })
-}
-
-function fetchOlderMineDraw<T = any>(uuid: string) {
-  return get<T>({
-    url: `/draw/detail/older-mine/${uuid}`,
-  })
-}
-
-function fetchDraws<T = any>(maxId: number, pageSize: number) {
-  return get<T>({
-    url: `/draw/list?maxId=${maxId}&pageSize=${pageSize}`,
-  })
-}
-
-function fetchStarDraws<T = any>(maxId: number, pageSize: number) {
-  return get<T>({
-    url: `/draw/star/mine?maxId=${maxId}&pageSize=${pageSize}`,
-  })
-}
-
-function fetchPublicDraws<T = any>(maxId: number, pageSize: number) {
-  return get<T>({
-    url: `/draw/public/list?maxId=${maxId}&pageSize=${pageSize}`,
-  })
-}
-
-function fetchDrawComments<T = any>(uuid: string, curentPage: number, pageSize: number) {
-  return get<T>({
-    url: `/draw/comment/list/${uuid}?curentPage=${curentPage}&pageSize=${pageSize}`,
-  })
-}
-
-function drawStarOrUnStar<T = any>(uuid: string) {
-  return post<T>({
-    url: `/draw/star/toggle/${uuid}`,
-  })
-}
-
-function drawCommentAdd<T = any>(uuid: string, comment: string) {
-  return post<T>({
-    url: '/draw/comment/add',
-    data: { drawUuid: uuid, comment },
-  })
-}
-
 function fileUpload<T = any>(file: File) {
   const formData = new FormData()
   formData.append('file', file)
@@ -368,54 +289,6 @@ function fileUpload<T = any>(file: File) {
 function fileDel<T = any>(uuid: string) {
   return post<T>({
     url: `/file/del/${uuid}`,
-  })
-}
-
-function imageGenerate<T = any>(params: ImageGenerationParams) {
-  return post<T>({
-    url: '/draw/generation',
-    data: params,
-  })
-}
-
-/**
- * 删除作图任务
- * @param uuid 作图任务uuid
- * @returns
- */
-function drawDel<T = any>(uuid: string) {
-  return post<T>({
-    url: `/draw/del/${uuid}`,
-  })
-}
-
-function drawSetPublic<T = any>(uuid: string, isPublic: boolean) {
-  return post<T>({
-    url: `/draw/set-public/${uuid}?isPublic=${isPublic}`,
-  })
-}
-
-/**
- * 删除作图任务中的一张图片
- * @param uuid 作图任务uuid
- * @param fileUuid 图片文件uuid
- * @returns
- */
-function drawFileDel<T = any>(uuid: string, fileUuid: string) {
-  return post<T>({
-    url: `/draw/file/del/${fileUuid}?uuid=${uuid}`,
-  })
-}
-
-function drawPublicImage<T = any>(uuid: string, imageUuid: string) {
-  return post<T>({
-    url: `/draw/public/image/${uuid}/${imageUuid}`,
-  })
-}
-
-function drawThumbnailImage<T = any>(uuid: string, imageUuid: string) {
-  return post<T>({
-    url: `/draw/public/thumnbnail/${uuid}/${imageUuid}`,
   })
 }
 
@@ -748,12 +621,6 @@ function loadLLMs<T = any>() {
   })
 }
 
-function loadImageModels<T = any>() {
-  return get<T>({
-    url: '/model/imageModels',
-  })
-}
-
 function loadFileContent(fileUrl: string) {
   return getRawAxios().get(fileUrl, {
     responseType: 'text',
@@ -904,7 +771,7 @@ function extApiKeyReveal<T = any>(type: string, uuid: string) {
   return post<T>({ url: `/external-api-key/${type}/${uuid}/reveal` })
 }
 
-// External API Key management (user-level: draw, mcp)
+// External API Key management (user-level: mcp)
 function extApiKeyUserGenerate<T = any>(type: string) {
   return post<T>({ url: `/external-api-key/user/${type}` })
 }
@@ -943,25 +810,6 @@ export default {
   promptAutocomplete,
   fileUpload,
   fileDel,
-  fetchDraw,
-  fetchNewerPublicDraw,
-  fetchOlderPublicDraw,
-  fetchNewerStarredDraw,
-  fetchOlderStarredDraw,
-  fetchNewerMineDraw,
-  fetchOlderMineDraw,
-  fetchDraws,
-  fetchStarDraws,
-  fetchPublicDraws,
-  fetchDrawComments,
-  drawFileDel,
-  drawStarOrUnStar,
-  imageGenerate,
-  drawDel,
-  drawSetPublic,
-  drawPublicImage,
-  drawThumbnailImage,
-  drawCommentAdd,
   messageDel,
   messageTextByAudio,
   memoryEmbeddingRef,
@@ -1011,7 +859,6 @@ export default {
   knowledgeBaseStarListMine,
   loadSearchEngines,
   loadLLMs,
-  loadImageModels,
   loadFileContent,
   workflowAdd,
   workflowCopy,

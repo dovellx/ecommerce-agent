@@ -688,6 +688,7 @@ CREATE TABLE adi_user
     active_time                     timestamp,
     user_status                     smallint               default '1'::smallint     not null,
     is_admin                        boolean                default false             not null,
+    role                            character varying(32)  default 'USER'            not null,
     quota_by_token_daily            integer                default 0                 not null,
     quota_by_token_monthly          integer                default 0                 not null,
     quota_by_request_daily          integer                default 0                 not null,
@@ -697,8 +698,11 @@ CREATE TABLE adi_user
     locale                          character varying(10)  default ''                not null,
     create_time                     timestamp              default CURRENT_TIMESTAMP not null,
     update_time                     timestamp              default CURRENT_TIMESTAMP not null,
-    is_deleted                      boolean                default false             not null
+    is_deleted                      boolean                default false             not null,
+    CONSTRAINT chk_adi_user_role CHECK (role IN ('ADMIN', 'OPERATOR', 'AGENT', 'USER'))
 );
+
+CREATE INDEX idx_adi_user_role ON adi_user (role);
 
 COMMENT ON TABLE adi_user IS 'User table';
 COMMENT ON COLUMN adi_user.name IS 'Username';
@@ -710,6 +714,7 @@ COMMENT ON COLUMN adi_user.create_time IS 'Creation time';
 COMMENT ON COLUMN adi_user.update_time IS 'Last update time';
 COMMENT ON COLUMN adi_user.user_status IS 'User status: 1=Pending verification, 2=Active, 3=Frozen';
 COMMENT ON COLUMN adi_user.is_admin IS 'Whether the user is an admin';
+COMMENT ON COLUMN adi_user.role IS 'User RBAC role: ADMIN, OPERATOR, AGENT, USER';
 COMMENT ON COLUMN adi_user.is_deleted IS 'Whether the record is soft-deleted';
 COMMENT ON COLUMN adi_user.quota_by_token_daily IS 'Daily token quota';
 COMMENT ON COLUMN adi_user.quota_by_token_monthly IS 'Monthly token quota';

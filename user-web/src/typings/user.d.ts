@@ -11,8 +11,6 @@ declare namespace User {
         tokenByMonth: number
         requestTimesByDay: number
         requestTimesByMonth: number
-        drawByDay: number
-        drawByMonth: number
     }
 
     interface QuotaCost {
@@ -24,10 +22,6 @@ declare namespace User {
             todayRequestTimes: number
             monthRequestTimes: number
         },
-        freeDrawTimes: {
-            todayDrawTimes: number
-            monthDrawTimes: number
-        },
         paidTokenCost: {
             todayTokenCost: number
             monthTokenCost: number
@@ -35,10 +29,6 @@ declare namespace User {
         paidRequestTimes: {
             todayRequestTimes: number
             monthRequestTimes: number
-        },
-        paidDrawTimes: {
-            todayDrawTimes: number
-            monthDrawTimes: number
         }
     }
 

@@ -72,5 +72,12 @@ public class AdiProperties {
          * Minimum similarity score for retrieving existing memories during extraction.
          */
         private double minScore = AdiConstant.LONG_TERM_MEMORY_MIN_SCORE_DEFAULT;
+
+        /**
+         * 短期记忆在 Redis 中的默认过期时长（小时），默认 24 小时。
+         * <p>
+         * Default TTL in hours for short-term chat memory stored in Redis.
+         */
+        private long shortTermTtlHours = 24L;
     }
 }

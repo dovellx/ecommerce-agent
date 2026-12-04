@@ -83,15 +83,6 @@ const authStore = useAuthStore()
             📚 {{ node.metadata.retrievalCount }} chunks
           </span>
         </template>
-        <!-- Image generation -->
-        <template v-if="node.metadata?.type === 'image'">
-          <span v-if="node.metadata.imageModelName" class="metric-chip">
-            🎨 {{ node.metadata.imageModelName }}
-          </span>
-          <span v-if="node.metadata.imageSize" class="metric-chip">
-            📐 {{ node.metadata.imageSize }}
-          </span>
-        </template>
         <!-- Mail send -->
         <template v-if="node.metadata?.type === 'mail'">
           <span v-if="node.metadata.sendSuccess === true" class="bg-green-50 text-green-600 px-1.5 py-0.5 rounded">

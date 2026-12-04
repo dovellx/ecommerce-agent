@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.ModelPlatformSearchReq;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.entity.ModelPlatform;
 import com.moyz.adi.common.service.ModelPlatformService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "模型平台管理 | Model Platform Management", description = "模型平台管理 | Model Platform Management")
+@RequireRoles(UserRoleEnum.ADMIN)
 @RestController
 @RequestMapping("/admin/model-platform/")
 @Validated

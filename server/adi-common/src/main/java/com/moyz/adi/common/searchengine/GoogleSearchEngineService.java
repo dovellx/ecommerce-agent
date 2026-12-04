@@ -27,6 +27,10 @@ public class GoogleSearchEngineService extends AbstractSearchEngineService<Googl
 
     @Override
     protected void initSearchEngine() {
+        if (!isEnabled()) {
+            log.warn("Google search engine is not configured (missing apiKey or cx), skipping initialization");
+            return;
+        }
         AdiGoogleCustomWebSearchEngine.AdiGoogleCustomWebSearchEngineBuilder builder = AdiGoogleCustomWebSearchEngine.builder()
                 .apiKey(setting.getKey())
                 .csi(setting.getCx())
@@ -42,7 +46,7 @@ public class GoogleSearchEngineService extends AbstractSearchEngineService<Googl
 
     @Override
     public boolean isEnabled() {
-        return StringUtils.isNoneBlank(setting.getKey(), setting.getCx());
+        return setting != null && StringUtils.isNoneBlank(setting.getKey(), setting.getCx());
     }
 
     @Override
@@ -50,6 +54,10 @@ public class GoogleSearchEngineService extends AbstractSearchEngineService<Googl
         SearchReturn result = new SearchReturn();
         List<SearchReturnWebPage> items = new ArrayList<>();
         result.setItems(items);
+        if (null == searchEngine) {
+            log.warn("google search engine is not initialized");
+            return result;
+        }
         if (StringUtils.isBlank(searchTxt)) {
             log.warn("google search terms is empty");
             return result;

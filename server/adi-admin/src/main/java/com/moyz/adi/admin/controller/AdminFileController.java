@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.FileCleanupDto;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.FileSearchReq;
 import com.moyz.adi.common.service.FileGcService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * File cleanup
  */
 @Tag(name = "文件清理 | File Cleanup", description = "文件清理 | File Cleanup")
+@RequireRoles(UserRoleEnum.ADMIN)
 @RestController
 @RequestMapping("/admin/file")
 @Validated

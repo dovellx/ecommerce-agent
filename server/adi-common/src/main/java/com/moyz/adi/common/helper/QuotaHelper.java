@@ -42,24 +42,6 @@ public class QuotaHelper {
         return null;
     }
 
-    public ErrorEnum checkImageQuota(User user, boolean isFree) {
-        int dailyQuota = resolveQuota(user.getQuotaByImageDaily(), AdiConstant.SysConfigKey.QUOTA_BY_IMAGE_DAILY);
-        int monthlyQuota = resolveQuota(user.getQuotaByImageMonthly(), AdiConstant.SysConfigKey.QUOTA_BY_IMAGE_MONTHLY);
-
-        CostStat costStat = userDayCostService.costStatByUser(user.getId(), isFree);
-
-        if (dailyQuota > 0 && costStat.getDrawTimesByDay() >= dailyQuota) {
-            log.warn("Generate image reach limit of a day,userId:{},request quota:{},used request times:{}", user.getId(), dailyQuota, costStat.getDrawTimesByDay());
-            return ErrorEnum.B_DAILY_QUOTA_USED;
-        }
-        if (monthlyQuota > 0 && costStat.getDrawTimesByMonth() >= monthlyQuota) {
-            log.warn("Generate image reach limit of a month,userId:{},request quota:{},used request times:{}", user.getId(), monthlyQuota, costStat.getDrawTimesByMonth());
-            return ErrorEnum.B_MONTHLY_QUOTA_USED;
-        }
-
-        return null;
-    }
-
     /**
      * Resolve quota: use user-specific value if set (>0), otherwise fall back to system default.
      */

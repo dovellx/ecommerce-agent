@@ -117,6 +117,3 @@ local:
   thumbnails: ${local.base-data-path}/thumbnails/
   watermark-thumbnails: ${local.base-data-path}/watermark-thumbnails/
   tmp-images: ${local.base-data-path}/tmp-images/
-  # Chat memory storage path
-  # 聊天记忆存储路径
-  chat-memory: ${local.base-data-path}/chat-memory/

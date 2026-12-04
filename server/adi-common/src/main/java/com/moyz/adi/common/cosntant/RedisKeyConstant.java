@@ -70,20 +70,11 @@ public class RedisKeyConstant {
     public static final String USER_ACTIVE_SSE_COUNT = "user:active-sse:{0}";
 
     /**
-     * 用户是否画画中
-     * 参数：用户id
-     * 值: 1或者0
-     */
-    public static final String USER_DRAWING = "user:drawing:{0}";
-
-    /**
      * 用户提问限流计数
      * 参数：用户id
      * 值: 当前时间窗口访问量
      */
     public static final String USER_REQUEST_TEXT_TIMES = "user:request-text:times:{0}";
-
-    public static final String USER_REQUEST_IMAGE_TIMES = "user:request-image:times:{0}";
 
     /**
      * 用户信息缓存
@@ -123,7 +114,6 @@ public class RedisKeyConstant {
     public static final String STATISTIC_KNOWLEDGE_BASE = "kb";
     public static final String STATISTIC_TOKEN_COST = "token-cost";
     public static final String STATISTIC_CHARACTER = "character";
-    public static final String STATISTIC_IMAGE_COST = "image-cost";
 
     public static final String TOKEN_USAGE_KEY = "token:usage:{0}";
 
@@ -132,12 +122,6 @@ public class RedisKeyConstant {
      * 值：用户id
      */
     public static final String USER_INDEXING = "user:indexing:{0}";
-
-    /**
-     * 用户评论并发限制
-     * 值：用户id
-     */
-    public static final String DRAW_COMMENT_LIMIT_KEY = "user:draw:comment-submitting:{0}";
 
     public static final String WORKFLOW_KEY = "workflow";
 
@@ -163,4 +147,9 @@ public class RedisKeyConstant {
     public static final String LOCK_JOBS_WF_EXPIRE = "lock:jobs:wf-expire";
 
     public static final String LOCK_JOBS_FILE_GC = "lock:jobs:file-gc";
+
+    /**
+     * 短期会话记忆（Key: cs:memory:{sessionUuid}，TTL 默认 24h）
+     */
+    public static final String CS_MEMORY = "cs:memory:{0}";
 }

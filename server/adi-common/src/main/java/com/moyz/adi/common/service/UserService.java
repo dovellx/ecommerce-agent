@@ -11,6 +11,7 @@ import com.moyz.adi.common.cosntant.RedisKeyConstant;
 import com.moyz.adi.common.dto.*;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.enums.UserStatusEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.helper.AdiMailSender;
@@ -136,6 +137,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         newOne.setEmail(email);
         newOne.setPassword(hashed);
         newOne.setUserStatus(UserStatusEnum.WAIT_CONFIRM);
+        newOne.setRole(UserRoleEnum.USER.getValue());
         baseMapper.insert(newOne);
 
         //Create default character
@@ -245,6 +247,24 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         User editUser = new User();
         editUser.setId(user.getId());
         BeanUtils.copyProperties(userEditReq, editUser);
+        if (StringUtils.isNotBlank(userEditReq.getRole())) {
+            UserRoleEnum parsedRole = UserRoleEnum.fromValue(userEditReq.getRole());
+            if (null == parsedRole) {
+                throw new BaseException(A_PARAMS_ERROR);
+            }
+            editUser.setRole(parsedRole.getValue());
+            editUser.setIsAdmin(parsedRole == UserRoleEnum.ADMIN);
+        } else if (userEditReq.getIsAdmin() != null) {
+            if (Boolean.TRUE.equals(userEditReq.getIsAdmin())) {
+                editUser.setRole(UserRoleEnum.ADMIN.getValue());
+            } else if (user.resolveRole() == UserRoleEnum.ADMIN) {
+                editUser.setRole(UserRoleEnum.USER.getValue());
+            } else {
+                editUser.setRole(null);
+            }
+        } else {
+            editUser.setRole(null);
+        }
         if (StringUtils.isNotBlank(userEditReq.getPassword())) {
             String hashed = BCrypt.hashpw(userEditReq.getPassword(), BCrypt.gensalt());
             editUser.setPassword(hashed);
@@ -302,6 +322,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         LoginResp loginResp = new LoginResp();
         loginResp.setToken(token);
         BeanUtils.copyProperties(user, loginResp);
+        loginResp.setRole(user.resolveRole().getValue());
         return loginResp;
     }
 
@@ -349,7 +370,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         User user = ThreadContext.getCurrentUser();
 
         //User quota
-        result.setUserQuota(UserQuota.builder().requestTimesByDay(user.getQuotaByRequestDaily()).requestTimesByMonth(user.getQuotaByRequestMonthly()).drawByDay(user.getQuotaByImageDaily()).drawByMonth(user.getQuotaByImageMonthly()).tokenByDay(user.getQuotaByTokenDaily()).tokenByMonth(user.getQuotaByTokenMonthly()).build());
+        result.setUserQuota(UserQuota.builder().requestTimesByDay(user.getQuotaByRequestDaily()).requestTimesByMonth(user.getQuotaByRequestMonthly()).tokenByDay(user.getQuotaByTokenDaily()).tokenByMonth(user.getQuotaByTokenMonthly()).build());
         //User cost
         CostStatResp quotaCostResp = new CostStatResp();
         setPaidCostStat(user, quotaCostResp);
@@ -394,7 +415,6 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         CostStat cost = userDayCostService.costStatByUser(user.getId(), false);
         quotaCostResp.setPaidTokenCost(TokenCostStatistic.builder().todayTokenCost(cost.getTextTokenCostByDay()).monthTokenCost(cost.getTextTokenCostByMonth()).build());
         quotaCostResp.setPaidRequestTimes(RequestTimesStatistic.builder().todayRequestTimes(cost.getTextRequestTimesByDay()).monthRequestTimes(cost.getTextRequestTimesByMonth()).build());
-        quotaCostResp.setPaidDrawTimes(DrawTimesStatistic.builder().todayDrawTimes(cost.getDrawTimesByDay()).monthDrawTimes(cost.getDrawTimesByMonth()).build());
     }
 
     /**
@@ -407,7 +427,6 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         CostStat cost = userDayCostService.costStatByUser(user.getId(), true);
         quotaCostResp.setFreeTokenCost(TokenCostStatistic.builder().todayTokenCost(cost.getTextTokenCostByDay()).monthTokenCost(cost.getTextTokenCostByMonth()).build());
         quotaCostResp.setFreeRequestTimes(RequestTimesStatistic.builder().todayRequestTimes(cost.getTextRequestTimesByDay()).monthRequestTimes(cost.getTextRequestTimesByMonth()).build());
-        quotaCostResp.setFreeDrawTimes(DrawTimesStatistic.builder().todayDrawTimes(cost.getDrawTimesByDay()).monthDrawTimes(cost.getDrawTimesByMonth()).build());
     }
 
     /**
@@ -568,6 +587,13 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         if (null != req.getIsAdmin()) {
             wrapper.eq(User::getIsAdmin, req.getIsAdmin());
         }
+        if (StringUtils.isNotBlank(req.getRole())) {
+            UserRoleEnum parsedRole = UserRoleEnum.fromValue(req.getRole());
+            if (null == parsedRole) {
+                throw new BaseException(A_PARAMS_ERROR);
+            }
+            wrapper.eq(User::getRole, parsedRole.getValue());
+        }
         wrapper.eq(User::getIsDeleted, false);
         wrapper.orderByDesc(User::getUpdateTime);
         Page<User> page = baseMapper.selectPage(new Page<>(currentPage, pageSize), wrapper);
@@ -619,8 +645,21 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         if (addUserReq.getQuotaByImageMonthly() != null) {
             newOne.setQuotaByImageMonthly(addUserReq.getQuotaByImageMonthly());
         }
-        if (addUserReq.getIsAdmin() != null) {
-            newOne.setIsAdmin(addUserReq.getIsAdmin());
+        if (StringUtils.isNotBlank(addUserReq.getRole())) {
+            UserRoleEnum parsedRole = UserRoleEnum.fromValue(addUserReq.getRole());
+            if (null == parsedRole) {
+                throw new BaseException(A_PARAMS_ERROR);
+            }
+            newOne.setRole(parsedRole.getValue());
+            newOne.setIsAdmin(parsedRole == UserRoleEnum.ADMIN);
+        } else if (Boolean.TRUE.equals(addUserReq.getIsAdmin())) {
+            newOne.setRole(UserRoleEnum.ADMIN.getValue());
+            newOne.setIsAdmin(true);
+        } else {
+            newOne.setRole(UserRoleEnum.USER.getValue());
+            if (addUserReq.getIsAdmin() != null) {
+                newOne.setIsAdmin(addUserReq.getIsAdmin());
+            }
         }
         baseMapper.insert(newOne);
 

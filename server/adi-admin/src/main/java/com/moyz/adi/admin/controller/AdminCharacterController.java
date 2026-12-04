@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.CharacterDto;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.CharacterEditReq;
 import com.moyz.adi.common.dto.CharacterSearchReq;
 import com.moyz.adi.common.dto.UserEditReq;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
  * 聊天会话管理
  */
 @Tag(name = "会话管理 | Character Management", description = "会话管理 | Character Management")
+@RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
 @RequestMapping("/admin/character")
 @Validated

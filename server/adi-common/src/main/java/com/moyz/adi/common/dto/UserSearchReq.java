@@ -10,6 +10,7 @@ public class UserSearchReq {
     private String uuid;
     private Integer userStatus;
     private Boolean isAdmin;
+    private String role;
     private Long[] createTime;
     private Long[] updateTime;
 }

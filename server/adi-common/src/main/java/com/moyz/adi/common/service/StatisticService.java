@@ -31,9 +31,6 @@ public class StatisticService {
     @Resource
     private CharacterService characterService;
 
-    @Resource
-    private DrawService drawService;
-
     @Cacheable(value = STATISTIC + ":" + STATISTIC_USER)
     public UserStatistic calUserStat() {
         UserStatistic result = new UserStatistic();
@@ -68,14 +65,6 @@ public class StatisticService {
         aiModelStat.setTodayTokenCost(todayCost);
         aiModelStat.setMonthTokenCost(currentMonthCost);
         return aiModelStat;
-    }
-
-    @Cacheable(value = STATISTIC + ":" + STATISTIC_IMAGE_COST)
-    public ImageCostStatistic calImageCostStat() {
-        return ImageCostStatistic.builder()
-                .todayCost(drawService.sumTodayCost())
-                .monthCost(drawService.sumCurrMonthCost())
-                .build();
     }
 
     @Cacheable(value = STATISTIC + ":" + STATISTIC_KNOWLEDGE_BASE)

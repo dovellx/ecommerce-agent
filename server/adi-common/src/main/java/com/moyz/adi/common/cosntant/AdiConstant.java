@@ -132,20 +132,6 @@ public class AdiConstant {
         public static final String AUDIO_CONFIG_FIELD_VOICE_PLATFORM = "platform";
     }
 
-    public static class GenerateImage {
-        private GenerateImage() {
-        }
-
-        public static final int INTERACTING_METHOD_GENERATE_IMAGE = 1;
-        public static final int INTERACTING_METHOD_EDIT_IMAGE = 2;
-        public static final int INTERACTING_METHOD_VARIATION = 3;
-        public static final int INTERACTING_METHOD_BACKGROUND_GENERATION = 4;
-
-        public static final int STATUS_DOING = 1;
-        public static final int STATUS_FAIL = 2;
-        public static final int STATUS_SUCCESS = 3;
-    }
-
     public static class MetadataKey {
         private MetadataKey() {
         }
@@ -406,10 +392,6 @@ public class AdiConstant {
 
     public static final String DOC_INDEX_TYPE_EMBEDDING = "embedding";
     public static final String DOC_INDEX_TYPE_GRAPHICAL = "graphical";
-
-    public static final String DRAW_TYPE_PUBLIC = "public";
-    public static final String DRAW_TYPE_STARRED = "starred";
-    public static final String DRAW_TYPE_MINE = "mine";
 
     public static final String MP_LIMIT_1 = "limit 1";
 

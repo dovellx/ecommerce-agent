@@ -94,20 +94,6 @@ public class BeanConfig {
         return executor;
     }
 
-    @Bean(name = "imagesExecutor")
-    public AsyncTaskExecutor imagesExecutor() {
-        int processorsNum = Runtime.getRuntime().availableProcessors();
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        log.info("imagesExecutor corePoolSize:{},maxPoolSize:{}", processorsNum, processorsNum * 2);
-        executor.setCorePoolSize(processorsNum);
-        executor.setMaxPoolSize(processorsNum * 2);
-        executor.setQueueCapacity(200);
-        executor.setKeepAliveSeconds(60);
-        executor.setAllowCoreThreadTimeOut(true);
-        executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
-        return executor;
-    }
-
     @Bean
     @Primary
     public SqlSessionFactory sqlSessionFactory(DataSource dataSource)

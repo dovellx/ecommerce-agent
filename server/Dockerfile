@@ -4,6 +4,8 @@ WORKDIR /app
 
 COPY pom.xml ./
 COPY adi-common/pom.xml adi-common/
+COPY adi-ecommerce/pom.xml adi-ecommerce/
+COPY adi-cs/pom.xml adi-cs/
 COPY adi-chat/pom.xml adi-chat/
 COPY adi-admin/pom.xml adi-admin/
 COPY adi-bootstrap/pom.xml adi-bootstrap/

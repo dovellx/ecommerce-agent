@@ -32,8 +32,6 @@ public class Initializer {
     private String thumbnailsPath;
     @Value("${local.files}")
     private String filePath;
-    @Value("${local.chat-memory}")
-    private String chatMemoryPath;
     @Resource
     private AdiProperties adiProperties;
     @Resource
@@ -112,7 +110,6 @@ public class Initializer {
         LocalFileOperator.checkAndCreateDir(tmpImagePath);
         LocalFileOperator.checkAndCreateDir(thumbnailsPath);
         LocalFileOperator.checkAndCreateDir(filePath);
-        LocalFileOperator.checkAndCreateDir(chatMemoryPath);
         LocalFileOperator.init(imagePath, tmpImagePath, filePath);
         AliyunOssFileOperator.init(aliyunOssFileHelper);
     }

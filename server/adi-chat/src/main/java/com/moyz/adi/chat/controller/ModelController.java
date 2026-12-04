@@ -2,11 +2,9 @@ package com.moyz.adi.chat.controller;
 
 import com.moyz.adi.common.entity.AiModel;
 import com.moyz.adi.common.entity.ModelPlatform;
-import com.moyz.adi.common.helper.ImageModelContext;
 import com.moyz.adi.common.helper.LLMContext;
 import com.moyz.adi.common.service.ModelHealthService;
 import com.moyz.adi.common.service.ModelPlatformService;
-import com.moyz.adi.common.languagemodel.data.ImageModelInfo;
 import com.moyz.adi.common.languagemodel.data.LLMModelInfo;
 import com.moyz.adi.common.util.SpringUtil;
 import io.swagger.v3.oas.annotations.Operation;
@@ -46,22 +44,6 @@ public class ModelController {
                 modelInfo.setHealthStatus(health.getStatus().name());
                 modelInfo.setHealthReason(health.getFailReason());
             }
-            return modelInfo;
-        }).toList();
-    }
-
-    @Operation(summary = "支持的图片模型列表 | Supported Image Model List")
-    @GetMapping(value = "/imageModels")
-    public List<ImageModelInfo> imageModels() {
-        return ImageModelContext.LLM_SERVICES.stream().map(item -> {
-            AiModel aiModel = item.getAiModel();
-            ImageModelInfo modelInfo = new ImageModelInfo();
-            modelInfo.setModelId(aiModel.getId());
-            modelInfo.setModelName(aiModel.getName());
-            modelInfo.setModelTitle(aiModel.getTitle());
-            modelInfo.setModelPlatform(aiModel.getPlatform());
-            modelInfo.setEnable(aiModel.getIsEnable());
-            BeanUtils.copyProperties(aiModel, modelInfo);
             return modelInfo;
         }).toList();
     }

@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.UserAddReq;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.UserEditReq;
 import com.moyz.adi.common.dto.UserInfoDto;
 import com.moyz.adi.common.dto.UserSearchReq;
@@ -15,6 +17,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+@RequireRoles(UserRoleEnum.ADMIN)
 @RestController
 @RequestMapping("/admin/user")
 @Validated

@@ -8,7 +8,6 @@ import com.moyz.adi.common.entity.ModelPlatform;
 import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.helper.AsrModelContext;
-import com.moyz.adi.common.helper.ImageModelContext;
 import com.moyz.adi.common.helper.LLMContext;
 import com.moyz.adi.common.helper.TtsModelContext;
 import com.moyz.adi.common.languagemodel.*;
@@ -68,7 +67,7 @@ public class AiModelInitializer {
         Map<String, ModelPlatform> nameToPlatform = modelPlatformService.listAll().stream().collect(Collectors.toMap(ModelPlatform::getName, Function.identity(), (v1, v2) -> v1));
         initLLMServiceList(nameToPlatform, TEXT);
         initLLMServiceList(nameToPlatform, VISION);
-        initImageModelServiceList(nameToPlatform);
+        initSearchEngineService();
         initAsrModelServiceList(nameToPlatform);
         initTtsModelServiceList(nameToPlatform);
     }
@@ -102,17 +101,9 @@ public class AiModelInitializer {
     }
 
     /**
-     * 初始化图片服务、搜索服务
-     *
-     * @param nameToPlatform 模型平台名称与模型平台详情映射
+     * 初始化搜索服务
      */
-    private synchronized void initImageModelServiceList(Map<String, ModelPlatform> nameToPlatform) {
-
-        initImageModelService(AdiConstant.ModelPlatform.OPENAI, model -> new OpenAiImageService(model, nameToPlatform.get(AdiConstant.ModelPlatform.OPENAI)).setProxyAddress(proxyAddress));
-        initImageModelService(AdiConstant.ModelPlatform.DASHSCOPE, model -> new DashScopeImageService(model, nameToPlatform.get(AdiConstant.ModelPlatform.DASHSCOPE)));
-        initImageModelService(AdiConstant.ModelPlatform.SILICONFLOW, model -> new SiliconflowImageModelService(model, nameToPlatform.get(AdiConstant.ModelPlatform.SILICONFLOW)));
-
-        //search engine
+    private synchronized void initSearchEngineService() {
         SearchEngineServiceContext.addWebSearcher(AdiConstant.SearchEngineName.GOOGLE, new GoogleSearchEngineService(proxyAddress));
     }
 
@@ -165,19 +156,6 @@ public class AiModelInitializer {
         }
     }
 
-    private void initImageModelService(String platform, Function<AiModel, AbstractImageModelService> function) {
-        List<AiModel> models = all.stream().filter(item -> item.getType().equals(IMAGE) && item.getPlatform().equals(platform)).toList();
-        if (CollectionUtils.isEmpty(models)) {
-            log.warn("{} service is disabled", platform);
-        }
-        ImageModelContext.clearByPlatform(platform);
-        for (AiModel model : models) {
-            log.info("add image model,model:{}", model);
-            ImageModelContext.addImageModelService(function.apply(model));
-        }
-
-    }
-
     private void initAsrModelService(String platform, Function<AiModel, AbstractAsrModelService> function) {
         List<AiModel> models = all.stream().filter(item -> item.getType().equals(AdiConstant.ModelType.ASR) && item.getPlatform().equals(platform)).toList();
         if (CollectionUtils.isEmpty(models)) {
@@ -205,7 +183,6 @@ public class AiModelInitializer {
 
     public void delete(AiModel aiModel) {
         LLMContext.remove(aiModel.getPlatform(), aiModel.getName());
-        ImageModelContext.remove(aiModel.getName());
         MODEL_ID_TO_OBJ.remove(aiModel.getId());
     }
 
@@ -221,7 +198,7 @@ public class AiModelInitializer {
         if (TEXT.equalsIgnoreCase(modelType) || VISION.equalsIgnoreCase(modelType)) {
             initLLMServiceList(nameToPlatform, aiModel.getType());
         } else if (IMAGE.equalsIgnoreCase(modelType)) {
-            initImageModelServiceList(nameToPlatform);
+            log.warn("Image generation models have been removed, skipping runtime initialization for model:{}", aiModel.getName());
         } else if (ASR.equalsIgnoreCase(modelType)) {
             initAsrModelServiceList(nameToPlatform);
         } else if (TTS.equalsIgnoreCase(modelType)) {

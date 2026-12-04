@@ -1,7 +1,9 @@
 package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.dto.AiModelDto;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.AiModelSearchReq;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.interfaces.AiModelAddGroup;
@@ -23,6 +25,7 @@ import java.util.Map;
 import static com.moyz.adi.common.enums.ErrorEnum.A_PARAMS_ERROR;
 
 @Tag(name = "AI模型管理 | AI Model Management", description = "AI模型管理 | AI Model Management")
+@RequireRoles(UserRoleEnum.ADMIN)
 @RestController
 @RequestMapping("/admin/model")
 @Validated
