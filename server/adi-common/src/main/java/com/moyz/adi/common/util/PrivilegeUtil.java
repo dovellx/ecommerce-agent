@@ -22,9 +22,21 @@ public class PrivilegeUtil {
         return checkAndGet(null, uuid, lambdaQueryChainWrapper, exceptionMessage);
     }
 
+    public static <T> T checkAndGetByUuidForOps(String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, ErrorEnum exceptionMessage) {
+        return checkAndGetForOps(null, uuid, lambdaQueryChainWrapper, exceptionMessage);
+    }
+
     public static <T> T checkAndGet(Long id, String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, ErrorEnum exceptionMessage) {
+        return checkAndGetInternal(id, uuid, lambdaQueryChainWrapper, exceptionMessage, ThreadContext.getCurrentUser().isSuperAdmin());
+    }
+
+    public static <T> T checkAndGetForOps(Long id, String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, ErrorEnum exceptionMessage) {
+        return checkAndGetInternal(id, uuid, lambdaQueryChainWrapper, exceptionMessage, ThreadContext.getCurrentUser().canManageOperations());
+    }
+
+    private static <T> T checkAndGetInternal(Long id, String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, ErrorEnum exceptionMessage, boolean bypassOwnerCheck) {
         T target;
-        if (ThreadContext.getCurrentUser().isSuperAdmin()) {
+        if (bypassOwnerCheck) {
             target = lambdaQueryChainWrapper
                     .eq(null != id, COLUMN_NAME_ID, id)
                     .eq(null != uuid, COLUMN_NAME_UUID, uuid)
@@ -47,6 +59,12 @@ public class PrivilegeUtil {
 
     public static <T extends BaseEntity> T checkAndDelete(String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, UpdateChainWrapper<T> updateChainWrapper, ErrorEnum exceptionMessage) {
         return checkAndDelete(null, uuid, lambdaQueryChainWrapper, updateChainWrapper, exceptionMessage);
+    }
+
+    public static <T extends BaseEntity> T checkAndDeleteForOps(String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, UpdateChainWrapper<T> updateChainWrapper, ErrorEnum exceptionMessage) {
+        T target = checkAndGetForOps(null, uuid, lambdaQueryChainWrapper, exceptionMessage);
+        updateChainWrapper.eq(COLUMN_NAME_ID, target.getId()).set(COLUMN_NAME_IS_DELETE, true).update();
+        return target;
     }
 
     public static <T extends BaseEntity> T checkAndDelete(Long id, String uuid, QueryChainWrapper<T> lambdaQueryChainWrapper, UpdateChainWrapper<T> updateChainWrapper, ErrorEnum exceptionMessage) {

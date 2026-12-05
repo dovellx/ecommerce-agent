@@ -6,7 +6,6 @@ import ConvKnowledgeSelector from './ConvKnowledgeSelector.vue'
 import { LLMSelector, SvgIcon } from '@/components/common'
 import { useAppStore, useAuthStore, useChatStore, useMcpStore } from '@/store'
 import { getDefaultCharacter } from '@/store/modules/chat/helper'
-import { router } from '@/router'
 import { useBasicLayout } from '@/hooks/useBasicLayout'
 import { t } from '@/locales'
 import api from '@/api'
@@ -93,11 +92,6 @@ async function handleSaveMcps() {
   } finally {
     mcpModalShow.value = false
   }
-}
-
-function gotoMcp() {
-  router.push({ name: 'Mcp' })
-  mcpModalShow.value = false
 }
 
 function toggleUsingContext() {
@@ -368,10 +362,7 @@ watch(isDeepSeekThinking, async (newVal) => {
         />
       </NCheckboxGroup>
       <span v-if="mcpStore.myUserMcpList.length === 0" class="mr-1">{{ t('common.noData') }}</span>
-      <NFlex justify="space-between" class="mt-4">
-        <NButton type="primary" text tag="a" class="mt-4" @click="gotoMcp">
-          {{ t('chat.goEnableMoreTools') }}
-        </NButton>
+      <NFlex justify="end" class="mt-4">
         <NButton type="primary" @click="handleSaveMcps()">
           {{ t('common.save') }}
         </NButton>

@@ -4,14 +4,13 @@ import type { MenuOption } from 'naive-ui'
 import type { Component } from 'vue'
 import { defineAsyncComponent, h, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { AppsOutline, ChatboxEllipsesOutline, LibraryOutline, PersonCircleOutline, SettingsOutline } from '@vicons/ionicons5'
-import { ToolKit } from '@vicons/carbon'
+import { ChatboxEllipsesOutline, PersonCircleOutline, SettingsOutline } from '@vicons/ionicons5'
 import { Prompt as PromptIcon } from '@vicons/tabler'
 import { NaiveProvider, PromptStore } from '@/components/common'
 import { useTheme } from '@/hooks/useTheme'
 import { useLanguage } from '@/hooks/useLanguage'
 import { t } from '@/locales'
-import { useAppStore, useAuthStore, useChatStore, useKbStore, useWfStore } from '@/store'
+import { useAppStore, useAuthStore, useChatStore } from '@/store'
 import { detectBrowserLocale } from '@/store/modules/app'
 import Login from '@/views/user/Login.vue'
 import api from '@/api'
@@ -20,8 +19,6 @@ const Setting = defineAsyncComponent(() => import('@/components/common/Setting/i
 
 const appStore = useAppStore()
 const chatStore = useChatStore()
-const kbStore = useKbStore()
-const wfStore = useWfStore()
 const authStore = useAuthStore()
 const { theme, themeOverrides } = useTheme()
 const { language } = useLanguage()
@@ -35,9 +32,6 @@ const showSetting = ref<boolean>(false)
 const menuKeyToRouteNames = new Map<string, string[]>(
   [
     ['chat', ['Root', 'Chat', 'ChatDetail']],
-    ['knowledge-base', ['QAIndex', 'QADetail', 'KnowledgeBaseManage', 'KnowledgeBaseManageDetail']],
-    ['workflow', ['WfDetail']],
-    ['mcp', ['Mcp']],
   ])
 
 menuKeyToRouteNames.forEach((val, key) => {
@@ -61,54 +55,6 @@ const menuOptions: MenuOption[] = [
           },
         },
         { default: () => t('menu.chat') },
-      ),
-  },
-  {
-    key: 'menu-knowledge-base',
-    icon: renderIcon(LibraryOutline),
-    label: () =>
-      h(
-        RouterLink,
-        {
-          to: {
-            name: 'QADetail',
-            params: {
-              kbUuid: kbStore.activeKbUuid,
-            },
-          },
-        },
-        { default: () => t('menu.knowledgeBase') },
-      ),
-  },
-  {
-    key: 'menu-workflow',
-    icon: renderIcon(AppsOutline),
-    label: () =>
-      h(
-        RouterLink,
-        {
-          to: {
-            name: 'WfDetail',
-            params: {
-              uuid: wfStore.activeUuid,
-            },
-          },
-        },
-        { default: () => t('menu.workflow') },
-      ),
-  },
-  {
-    key: 'menu-mcp',
-    icon: renderIcon(ToolKit),
-    label: () =>
-      h(
-        RouterLink,
-        {
-          to: {
-            name: 'Mcp',
-          },
-        },
-        { default: () => t('menu.mcp') },
       ),
   },
 ]

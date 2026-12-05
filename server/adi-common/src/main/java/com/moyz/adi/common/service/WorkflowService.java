@@ -162,7 +162,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     public void setPublic(String wfUuid, Boolean isPublic) {
-        Workflow workflow = PrivilegeUtil.checkAndGetByUuid(wfUuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
+        Workflow workflow = PrivilegeUtil.checkAndGetByUuidForOps(wfUuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
         ChainWrappers.lambdaUpdateChain(baseMapper)
                 .eq(Workflow::getId, workflow.getId())
                 .set(Workflow::getIsPublic, isPublic)
@@ -173,9 +173,9 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         if (StringUtils.isAnyBlank(wfUuid, title)) {
             throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
         }
+        Workflow existing = PrivilegeUtil.checkAndGetByUuidForOps(wfUuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
         ChainWrappers.lambdaUpdateChain(baseMapper)
-                .eq(Workflow::getUuid, wfUuid)
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), Workflow::getUserId, ThreadContext.getCurrentUserId())
+                .eq(Workflow::getId, existing.getId())
                 .set(Workflow::getTitle, title)
                 .set(Workflow::getRemark, remark)
                 .set(null != isPublic, Workflow::getIsPublic, isPublic)
@@ -186,7 +186,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
 
     @Transactional
     public WorkflowResp update(WorkflowUpdateReq req) {
-        Workflow workflow = PrivilegeUtil.checkAndGetByUuid(req.getUuid(), this.query(), ErrorEnum.A_WF_NOT_FOUND);
+        Workflow workflow = PrivilegeUtil.checkAndGetByUuidForOps(req.getUuid(), this.query(), ErrorEnum.A_WF_NOT_FOUND);
         long workflowId = workflow.getId();
         workflowNodeService.createOrUpdateNodes(workflowId, req.getNodes());
         workflowEdgeService.createOrUpdateEdges(workflowId, req.getEdges());
@@ -206,11 +206,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     public WorkflowResp getDtoByUuid(String uuid) {
-        Workflow wf = ChainWrappers.lambdaQueryChain(baseMapper)
-                .eq(Workflow::getUuid, uuid)
-                .eq(Workflow::getIsDeleted, false)
-                .last("limit 1")
-                .one();
+        Workflow wf = getOrThrow(uuid);
         return changeWorkflowToDTO(wf);
     }
 
@@ -233,7 +229,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
                 .eq(null != isPublic, Workflow::getIsPublic, isPublic)
                 .eq(null != isEnable, Workflow::getIsEnable, isEnable)
                 .like(StringUtils.isNotBlank(keyword), Workflow::getTitle, keyword)
-                .eq(!user.getIsAdmin(), Workflow::getUserId, user.getId())
+                .eq(!user.canManageOperations(), Workflow::getUserId, user.getId())
                 .orderByDesc(Workflow::getUpdateTime)
                 .page(new Page<>(currentPage, pageSize));
         Page<WorkflowResp> result = new Page<>();
@@ -267,17 +263,16 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     public void softDelete(String uuid) {
-        PrivilegeUtil.checkAndDelete(uuid, this.query(), ChainWrappers.updateChain(baseMapper), ErrorEnum.A_WF_NOT_FOUND);
+        PrivilegeUtil.checkAndDeleteForOps(uuid, this.query(), ChainWrappers.updateChain(baseMapper), ErrorEnum.A_WF_NOT_FOUND);
     }
 
     public void enable(String uuid, Boolean enable) {
         if (null == enable) {
             throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
         }
-        Workflow workflow = PrivilegeUtil.checkAndGetByUuid(uuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
+        Workflow workflow = PrivilegeUtil.checkAndGetByUuidForOps(uuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
         ChainWrappers.lambdaUpdateChain(baseMapper)
                 .eq(Workflow::getId, workflow.getId())
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), Workflow::getUserId, ThreadContext.getCurrentUserId())
                 .set(Workflow::getIsEnable, enable)
                 .update();
     }

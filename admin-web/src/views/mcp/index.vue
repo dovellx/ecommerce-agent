@@ -1,17 +1,60 @@
 <template>
   <n-card :bordered="false" class="proCard">
-    <BasicForm @register="register" @submit="handleSubmit" @reset="handleReset" />
+    <n-tabs v-model:value="activeTab" type="line" animated>
+      <!-- Tab 1: Built-in System-Level E-Commerce Business Tools -->
+      <n-tab-pane name="builtin" :tab="t('mcp.tabBuiltinTools')">
+        <n-alert type="info" class="mb-4" :show-icon="true">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>{{ t('mcp.builtinSafetyTip') }}</span>
+            <n-button
+              size="tiny"
+              type="primary"
+              secondary
+              @click="router.push({ name: 'CsBotConfig' })"
+            >
+              前往客服机器人配置绑定 →
+            </n-button>
+          </div>
+        </n-alert>
 
-    <BasicTable
-      :columns="columns"
-      :request="loadDataTable"
-      :row-key="(row: McpInfo) => row.id"
-      ref="actionRef"
-      :actionColumn="actionColumn"
-      @update:checked-row-keys="onCheckedRow"
-      :scroll-x="1400"
-    />
+        <n-data-table
+          :loading="toolsLoading"
+          :columns="builtinToolColumns"
+          :data="builtinTools"
+          :row-key="(row: CsToolDescriptor) => row.toolCode"
+          :bordered="true"
+          :single-line="false"
+        />
+      </n-tab-pane>
 
+      <!-- Tab 2: External MCP Server Configurations -->
+      <n-tab-pane name="mcp" :tab="t('mcp.tabExternalMcp')">
+        <BasicForm @register="register" @submit="handleSubmit" @reset="handleReset" />
+
+        <BasicTable
+          :columns="columns"
+          :request="loadDataTable"
+          :row-key="(row: McpInfo) => row.uuid"
+          ref="actionRef"
+          :actionColumn="actionColumn"
+          @update:checked-row-keys="onCheckedRow"
+          :scroll-x="1400"
+        >
+          <template #tableTitle>
+            <n-button type="primary" @click="handleCreate">
+              <template #icon>
+                <n-icon>
+                  <PlusOutlined />
+                </n-icon>
+              </template>
+              {{ t('mcp.addMcp') }}
+            </n-button>
+          </template>
+        </BasicTable>
+      </n-tab-pane>
+    </n-tabs>
+
+    <!-- MCP Add / Edit Modal -->
     <n-modal
       v-model:show="showEditModal"
       :show-icon="false"
@@ -119,9 +162,7 @@
                     {{ t('mcp.paramName') }}
                     <n-tooltip trigger="hover">
                       <template #trigger>
-                        <n-icon>
-                          <QuestionCircleOutlined />
-                        </n-icon>
+                        <n-icon><QuestionCircleOutlined /></n-icon>
                       </template>
                       <span>{{ t('mcp.paramNameTip') }}</span>
                     </n-tooltip>
@@ -130,25 +171,13 @@
                     {{ t('mcp.paramTitle') }}
                     <n-tooltip trigger="hover">
                       <template #trigger>
-                        <n-icon>
-                          <QuestionCircleOutlined />
-                        </n-icon>
+                        <n-icon><QuestionCircleOutlined /></n-icon>
                       </template>
                       <span>{{ t('mcp.paramTitleTip') }}</span>
                     </n-tooltip>
                   </th>
                   <th>{{ t('mcp.paramValue') }}</th>
-                  <th class="flex justify-center">
-                    {{ t('mcp.sensitiveInfo') }}
-                    <n-tooltip trigger="hover">
-                      <template #trigger>
-                        <n-icon>
-                          <QuestionCircleOutlined />
-                        </n-icon>
-                      </template>
-                      <span>{{ t('mcp.sensitiveInfoTip') }}</span>
-                    </n-tooltip>
-                  </th>
+                  <th class="flex justify-center">{{ t('mcp.sensitiveInfo') }}</th>
                   <th v-if="editFormParams.transportType !== 'stdio'">{{ t('mcp.bindType') }}</th>
                   <th v-if="editFormParams.transportType !== 'stdio'">{{ t('mcp.bindName') }}</th>
                   <th>{{ t('common.action') }}</th>
@@ -217,39 +246,9 @@
             <n-table :single-line="false">
               <thead>
                 <tr>
-                  <th>
-                    {{ t('mcp.paramName') }}
-                    <n-tooltip trigger="hover">
-                      <template #trigger>
-                        <n-icon>
-                          <QuestionCircleOutlined />
-                        </n-icon>
-                      </template>
-                      <span>{{ t('mcp.paramNameTip') }}</span>
-                    </n-tooltip>
-                  </th>
-                  <th>
-                    {{ t('mcp.paramTitle') }}
-                    <n-tooltip trigger="hover">
-                      <template #trigger>
-                        <n-icon>
-                          <QuestionCircleOutlined />
-                        </n-icon>
-                      </template>
-                      <span>{{ t('mcp.paramTitleTip') }}</span>
-                    </n-tooltip>
-                  </th>
-                  <th class="flex justify-center">
-                    {{ t('mcp.sensitiveInfo') }}
-                    <n-tooltip trigger="hover">
-                      <template #trigger>
-                        <n-icon>
-                          <QuestionCircleOutlined />
-                        </n-icon>
-                      </template>
-                      <span>{{ t('mcp.sensitiveInfoTip') }}</span>
-                    </n-tooltip>
-                  </th>
+                  <th>{{ t('mcp.paramName') }}</th>
+                  <th>{{ t('mcp.paramTitle') }}</th>
+                  <th class="flex justify-center">{{ t('mcp.sensitiveInfo') }}</th>
                   <th v-if="editFormParams.transportType !== 'stdio'">{{ t('mcp.bindType') }}</th>
                   <th v-if="editFormParams.transportType !== 'stdio'">{{ t('mcp.bindName') }}</th>
                   <th v-if="editFormParams.transportType !== 'stdio'">
@@ -326,7 +325,7 @@
           <n-form-item :label="t('common.description')" path="remark">
             <n-input
               type="textarea"
-              :autosize="{ minRows: 3, maxRows: 15 }"
+              :autosize="{ minRows: 3, maxRows: 12 }"
               :placeholder="t('mcp.descriptionPlaceholder')"
               v-model:value="editFormParams.remark"
             />
@@ -338,29 +337,154 @@
       </div>
       <template #action>
         <div class="flex justify-end space-x-2">
-          <n-button @click="() => (showEditModal = false)">{{ t('common.cancel') }}</n-button>
-          <n-button type="info" :loading="formBtnLoading" @click="confirmEditForm">{{
-            t('common.confirm')
-          }}</n-button>
+          <n-button @click="showEditModal = false">{{ t('common.cancel') }}</n-button>
+          <n-button type="primary" :loading="formBtnLoading" @click="confirmEditForm">
+            {{ t('common.confirm') }}
+          </n-button>
         </div>
       </template>
+    </n-modal>
+
+    <!-- MCP Markdown Description Preview Modal -->
+    <n-modal
+      v-model:show="showPreviewModal"
+      preset="card"
+      :title="previewMcp?.title || t('mcp.previewDesc')"
+      style="width: 680px"
+    >
+      <div v-if="previewMcp?.website" class="mb-3 text-xs">
+        官网：<a :href="previewMcp.website" target="_blank" class="text-blue-600 underline">{{
+          previewMcp.website
+        }}</a>
+      </div>
+      <MarkdownRender :text="previewMcp?.remark || '暂无详细说明'" />
     </n-modal>
   </n-card>
 </template>
 
 <script lang="ts" setup>
-  import { h, reactive, ref } from 'vue'
+  import { h, onMounted, reactive, ref } from 'vue'
+  import { useRouter } from 'vue-router'
   import { BasicTable, TableAction } from '@/components/Table'
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
-  import { QuestionCircleOutlined, DeleteOutlined } from '@vicons/antd'
+  import { QuestionCircleOutlined, DeleteOutlined, PlusOutlined } from '@vicons/antd'
   import mcpApi from '@/api/mcp'
+  import csBotApi, { CsBotAdminDto, CsToolDescriptor } from '@/api/csBot'
   import { getColumns } from './columns'
   import { McpInfo, McpSearchReq, McpCustomizedParamDefinition, PresetParam } from '/#/mcp'
   import { getMcpTransportType, getMcpInstallType } from '@/utils/constants'
-  import type { FormRules } from 'naive-ui'
-  import { useDialog } from 'naive-ui'
+  import type { DataTableColumns, FormRules } from 'naive-ui'
+  import { NTag, useDialog } from 'naive-ui'
   import { t } from '@/locales'
+  import MarkdownRender from '@/components/MarkdownRender/index.vue'
 
+  const router = useRouter()
+  const activeTab = ref('builtin')
+
+  // Built-in E-Commerce Tools State
+  const toolsLoading = ref(false)
+  const builtinTools = ref<CsToolDescriptor[]>([])
+  const defaultBotTools = ref<Set<string>>(new Set())
+  const defaultBotName = ref('')
+
+  async function loadBuiltinTools() {
+    toolsLoading.value = true
+    try {
+      const [toolResp, botsResp] = await Promise.all([
+        csBotApi.listSystemTools(),
+        csBotApi.listBots(),
+      ])
+      if (toolResp.success && Array.isArray(toolResp.data)) {
+        builtinTools.value = toolResp.data
+      }
+      if (botsResp.success && Array.isArray(botsResp.data)) {
+        const bots: CsBotAdminDto[] = botsResp.data
+        const defBot = bots.find((b) => b.isDefault) || bots[0]
+        if (defBot) {
+          defaultBotName.value = defBot.name
+          const codes =
+            defBot.toolCodes && defBot.toolCodes.length > 0
+              ? defBot.toolCodes
+              : builtinTools.value.map((item) => item.toolCode)
+          defaultBotTools.value = new Set(codes)
+        }
+      }
+    } finally {
+      toolsLoading.value = false
+    }
+  }
+
+  const builtinToolColumns: DataTableColumns<CsToolDescriptor> = [
+    {
+      title: t('mcp.toolCode'),
+      key: 'toolCode',
+      width: 210,
+      render: (row) => h('code', { class: 'text-xs font-semibold text-blue-700' }, row.toolCode),
+    },
+    {
+      title: t('mcp.toolName'),
+      key: 'name',
+      width: 150,
+    },
+    {
+      title: t('common.description'),
+      key: 'description',
+      minWidth: 260,
+    },
+    {
+      title: t('mcp.toolMode'),
+      key: 'readOnly',
+      width: 160,
+      render: (row) =>
+        h(
+          NTag,
+          { size: 'small', type: row.readOnly ? 'success' : 'warning', bordered: false },
+          { default: () => (row.readOnly ? t('mcp.toolReadOnly') : t('mcp.toolWriteConfirm')) }
+        ),
+    },
+    {
+      title: t('mcp.buyerBinding'),
+      key: 'requiresBuyerBinding',
+      width: 170,
+      render: (row) =>
+        h(
+          NTag,
+          { size: 'small', type: row.requiresBuyerBinding ? 'info' : 'default', bordered: false },
+          {
+            default: () =>
+              row.requiresBuyerBinding
+                ? t('mcp.buyerBindingRequired')
+                : t('mcp.buyerBindingPublic'),
+          }
+        ),
+    },
+    {
+      title: t('mcp.llmParams'),
+      key: 'llmParameters',
+      width: 220,
+      render: (row) =>
+        h(
+          'div',
+          { class: 'flex flex-wrap gap-1' },
+          (row.llmParameters || []).map((p) => h(NTag, { size: 'tiny' }, { default: () => p }))
+        ),
+    },
+    {
+      title: '默认机器人状态',
+      key: 'botStatus',
+      width: 140,
+      render: (row) => {
+        const enabled = defaultBotTools.value.has(row.toolCode)
+        return h(
+          NTag,
+          { size: 'small', type: enabled ? 'success' : 'default', bordered: false },
+          { default: () => (enabled ? `已启用 (${defaultBotName.value || '默认'})` : '未勾选') }
+        )
+      },
+    },
+  ]
+
+  // External MCP Servers State
   const columns = getColumns()
   const mcpTransportType = getMcpTransportType()
   const mcpInstallType = getMcpInstallType()
@@ -378,59 +502,30 @@
       field: 'title',
       component: 'NInput',
       label: t('common.title'),
-      componentProps: {
-        placeholder: t('mcp.titlePlaceholder'),
-      },
+      componentProps: { placeholder: t('mcp.titlePlaceholder') },
     },
     {
       field: 'transportType',
       component: 'NSelect',
       label: t('mcp.transportType'),
-      componentProps: {
-        options: mcpTransportType,
-      },
+      componentProps: { options: mcpTransportType, clearable: true },
     },
     {
       field: 'installType',
       component: 'NSelect',
       label: t('mcp.installType'),
-      componentProps: {
-        options: mcpInstallType,
-      },
+      componentProps: { options: mcpInstallType, clearable: true },
     },
     {
       field: 'isEnable',
       component: 'NSelect',
       label: t('common.isEnable'),
       componentProps: {
+        clearable: true,
         options: [
-          {
-            label: t('common.yes'),
-            value: true,
-          },
-          {
-            label: t('common.no'),
-            value: false,
-          },
+          { label: t('common.yes'), value: true },
+          { label: t('common.no'), value: false },
         ],
-      },
-    },
-    {
-      field: 'createTime',
-      component: 'NDatePicker',
-      label: t('common.createTime'),
-      componentProps: {
-        type: 'datetimerange',
-        clearable: true,
-      },
-    },
-    {
-      field: 'updateTime',
-      component: 'NDatePicker',
-      label: t('common.updateTime'),
-      componentProps: {
-        type: 'datetimerange',
-        clearable: true,
       },
     },
   ]
@@ -444,15 +539,18 @@
   const actionRef = ref()
   const dialog = useDialog()
   const showEditModal = ref(false)
+  const showPreviewModal = ref(false)
+  const previewMcp = ref<McpInfo | null>(null)
   const formBtnLoading = ref(false)
-  const editFormParams = reactive({
-    label: t('common.edit'),
+
+  const defaultMcpForm = () => ({
+    label: t('mcp.addMcp'),
     uuid: '',
     title: '',
-    transportType: 'sse',
+    transportType: 'streamable_http',
     installType: 'remote',
     remark: '',
-    isEnable: false,
+    isEnable: true,
     sseUrl: '',
     sseTimeout: 30,
     stdioCommand: '',
@@ -463,42 +561,38 @@
     repoUrl: '',
   })
 
+  const editFormParams = reactive(defaultMcpForm())
+
   const actionColumn = reactive({
-    width: 200,
+    width: 240,
     title: t('common.action'),
     key: 'action',
     fixed: 'right',
-    render(record) {
+    render(record: McpInfo) {
       return h(TableAction as any, {
         style: 'button',
         actions: [
+          { label: t('common.edit'), onClick: () => handleEdit(record) },
           {
-            label: t('common.edit'),
-            onClick: handleEdit.bind(null, record),
-          },
-          {
-            label: t('common.disable'),
-            onClick: handleDisable.bind(null, record),
-            ifShow: () => {
-              return record.isEnable
-            },
-          },
-          {
-            label: t('common.enable'),
-            onClick: handleEnable.bind(null, record),
-            ifShow: () => {
-              return !record.isEnable
+            label: t('mcp.previewDesc'),
+            onClick: () => {
+              previewMcp.value = record
+              showPreviewModal.value = true
             },
           },
         ],
         dropDownActions: [
           {
-            label: t('common.delete'),
-            key: 'delete',
+            label: record.isEnable ? t('common.disable') : t('common.enable'),
+            key: 'toggle',
           },
+          { label: t('common.delete'), key: 'delete' },
         ],
-        select: (key) => {
-          if (key === 'delete') {
+        select: (key: string) => {
+          if (key === 'toggle') {
+            if (record.isEnable) handleDisable(record)
+            else handleEnable(record)
+          } else if (key === 'delete') {
             dialog.warning({
               title: t('common.tip'),
               content: `${t('common.deleteConfirmPrefix')} ${record.title} ${t(
@@ -506,12 +600,7 @@
               )}`,
               positiveText: t('common.positiveText'),
               negativeText: t('common.negativeText'),
-              onPositiveClick: () => {
-                handleDel(record)
-              },
-              onNegativeClick: () => {
-                console.log('已取消')
-              },
+              onPositiveClick: () => handleDel(record),
             })
           }
         },
@@ -520,8 +609,8 @@
   })
 
   const [register, { getFieldsValue }] = useForm({
-    gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
-    labelWidth: 120,
+    gridProps: { cols: '1 s:1 m:2 l:4 xl:4 2xl:4' },
+    labelWidth: 96,
     schemas,
   })
 
@@ -531,64 +620,82 @@
   }
 
   function onCheckedRow(_rowKeys) {
-    // 选中行回调
+    // selection hook
   }
 
   function reloadTable() {
-    actionRef.value.reload()
+    actionRef.value?.reload()
   }
 
-  function confirmEditForm(e) {
+  function handleCreate() {
+    Object.assign(editFormParams, defaultMcpForm())
+    showEditModal.value = true
+  }
+
+  function handleEdit(record: Recordable) {
+    Object.assign(editFormParams, defaultMcpForm(), record, {
+      presetParams: Array.isArray(record.presetParams)
+        ? record.presetParams.map((p: any) => ({ ...p }))
+        : [],
+      customizedParamDefinitions: Array.isArray(record.customizedParamDefinitions)
+        ? record.customizedParamDefinitions.map((p: any) => ({ ...p }))
+        : [],
+      label: t('common.edit'),
+    })
+    showEditModal.value = true
+  }
+
+  function confirmEditForm(e: MouseEvent) {
     e.preventDefault()
-    formBtnLoading.value = true
-    formRef.value.validate(async (errors) => {
+    formRef.value.validate(async (errors: any) => {
+      if (errors) {
+        window['$message'].error(t('common.fillCompleteInfo'))
+        return
+      }
+      formBtnLoading.value = true
       try {
-        if (!errors) {
-          await mcpApi.mcpEdit(editFormParams)
-          window['$message'].success(t('common.editSuccess'))
-          setTimeout(() => {
-            showEditModal.value = false
-            reloadTable()
-          })
-        } else {
-          window['$message'].error(t('common.fillCompleteInfo'))
+        const resp = editFormParams.uuid
+          ? await mcpApi.mcpEdit(editFormParams)
+          : await mcpApi.mcpAdd(editFormParams)
+        if (resp.success) {
+          window['$message'].success(
+            editFormParams.uuid ? t('common.editSuccess') : t('common.createSuccess')
+          )
+          showEditModal.value = false
+          reloadTable()
         }
-      } catch (error) {
-        window['$message'].error(t('common.operationFailed'))
       } finally {
         formBtnLoading.value = false
       }
     })
   }
 
-  function handleEdit(record: Recordable) {
-    showEditModal.value = true
-    Object.assign(editFormParams, record)
-    editFormParams.label = t('common.edit')
-  }
-
   async function handleEnable(record: Recordable) {
-    await mcpApi.mcpSetEnable({ uuid: record.uuid, isEnable: true })
-    window['$message'].success(t('common.operationSuccess'))
-    reloadTable()
+    const resp = await mcpApi.mcpSetEnable({ uuid: record.uuid, isEnable: true })
+    if (resp.success) {
+      window['$message'].success(t('common.operationSuccess'))
+      reloadTable()
+    }
   }
 
   async function handleDisable(record: Recordable) {
-    await mcpApi.mcpSetEnable({ uuid: record.uuid, isEnable: false })
-    window['$message'].success(t('common.operationSuccess'))
+    const resp = await mcpApi.mcpSetEnable({ uuid: record.uuid, isEnable: false })
+    if (resp.success) {
+      window['$message'].success(t('common.operationSuccess'))
+      reloadTable()
+    }
+  }
+
+  function handleSubmit() {
     reloadTable()
   }
 
-  function handleSubmit(_values: Recordable) {
-    reloadTable()
-  }
-
-  function handleReset(values: Recordable) {
-    console.log(values)
+  function handleReset() {
+    setTimeout(() => reloadTable())
   }
 
   async function handleDel(record: Recordable) {
-    let { success } = await mcpApi.mcpDel(record.uuid)
+    const { success } = await mcpApi.mcpDel(record.uuid)
     if (success) {
       window['$message'].success(t('common.operationSuccess'))
       reloadTable()
@@ -620,7 +727,12 @@
   function removePresetParam(idx: number) {
     editFormParams.presetParams.splice(idx, 1)
   }
+
+  onMounted(() => {
+    loadBuiltinTools()
+  })
 </script>
+
 <style lang="less" scoped>
   .edit-modal {
     ::v-deep(.n-form-item-label__text) {

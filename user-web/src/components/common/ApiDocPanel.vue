@@ -4,16 +4,12 @@ import { NButton, NCollapse, NCollapseItem, NDivider, NFlex, NH4, NSpace, NTable
 import ApiDocCommon from './ApiDocCommon.vue'
 import { t } from '@/locales'
 import { useCharacterDoc } from '@/hooks/api-doc/useCharacterDoc'
-import { useKnowledgeDoc } from '@/hooks/api-doc/useKnowledgeDoc'
-import { useWorkflowDoc } from '@/hooks/api-doc/useWorkflowDoc'
-import { useMcpDoc } from '@/hooks/api-doc/useMcpDoc'
 
 interface Props {
   type: string
   uuid?: string
-  wfInputDefs?: Workflow.NodeIODefinition[]
 }
-const props = defineProps<Props>()
+defineProps<Props>()
 const ms = useMessage()
 const copiedIndex = ref(-1)
 
@@ -24,14 +20,7 @@ const baseUrl = computed(() => {
 })
 
 const endpointInfo = computed(() => {
-  const urlBase = baseUrl.value
-  if (props.type === 'character')
-    return useCharacterDoc(urlBase)
-  if (props.type === 'knowledge')
-    return useKnowledgeDoc(urlBase)
-  if (props.type === 'mcp')
-    return useMcpDoc(urlBase)
-  return useWorkflowDoc(urlBase, props.wfInputDefs)
+  return useCharacterDoc(baseUrl.value)
 })
 
 const hasMultipleEndpoints = computed(() => endpointInfo.value.endpoints.length > 1)

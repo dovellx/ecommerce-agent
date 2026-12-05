@@ -191,6 +191,21 @@ public class CsLongTermMemoryService {
     }
 
     /**
+     * 更新指定客服机器人的某条口径指令（强制校验 BOT:botId 作用域归属）。
+     */
+    public CharacterMemoryInstruction updateBotInstruction(Long botId, String instructionUuid, Long operatorUserId, String ruleText) {
+        return characterMemoryInstructionService.updateContentByScope(
+                instructionUuid, MemoryScope.ofBot(botId), ruleText, operatorUserId);
+    }
+
+    /**
+     * 删除指定客服机器人的某条口径指令（强制校验 BOT:botId 作用域归属）。
+     */
+    public boolean deleteBotInstruction(Long botId, String instructionUuid) {
+        return characterMemoryInstructionService.softDeleteByScope(instructionUuid, MemoryScope.ofBot(botId));
+    }
+
+    /**
      * 会话轮次结束后异步提取买家长期画像记忆（跳过指令提取，防止买家输入污染机器人全局口径）。
      */
     public void extractBuyerMemoryAsync(CsSessionContext ctx, String assistantReply, AbstractLLMService fastLlmService) {

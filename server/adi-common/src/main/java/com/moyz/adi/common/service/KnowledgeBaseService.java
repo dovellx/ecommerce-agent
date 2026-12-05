@@ -115,6 +115,10 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     private RedisChatMemoryStore redisChatMemoryStore;
 
     public KnowledgeBase saveOrUpdate(KbEditReq kbEditReq) {
+        if ((null == kbEditReq.getId() || kbEditReq.getId() <= 0) && StringUtils.isNotBlank(kbEditReq.getUuid())) {
+            KnowledgeBase existing = getOrThrow(kbEditReq.getUuid());
+            kbEditReq.setId(existing.getId());
+        }
         boolean isEdit = null != kbEditReq.getId() && kbEditReq.getId() > 0;
         if (null == kbEditReq.getIngestModelId() || kbEditReq.getIngestModelId() <= 0) {
             // Editing requires an explicit model: silently substituting the first available
@@ -400,15 +404,34 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
      * @return 成功或失败
      */
     public boolean checkIndexIsFinish() {
-        String userIndexKey = MessageFormat.format(USER_INDEXING, ThreadContext.getCurrentUserId());
-        return Boolean.FALSE.equals(stringRedisTemplate.hasKey(userIndexKey));
+        return checkIndexIsFinish(null);
+    }
+
+    public boolean checkIndexIsFinish(String kbUuid) {
+        String currentUserIndexKey = MessageFormat.format(USER_INDEXING, ThreadContext.getCurrentUserId());
+        if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(currentUserIndexKey))) {
+            return false;
+        }
+        if (StringUtils.isNotBlank(kbUuid)) {
+            KnowledgeBase kb = this.lambdaQuery()
+                    .eq(KnowledgeBase::getUuid, kbUuid)
+                    .eq(KnowledgeBase::getIsDeleted, false)
+                    .one();
+            if (kb != null && kb.getOwnerId() != null) {
+                String ownerIndexKey = MessageFormat.format(USER_INDEXING, kb.getOwnerId());
+                if (Boolean.TRUE.equals(stringRedisTemplate.hasKey(ownerIndexKey))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     public Page<KbInfoResp> searchMine(String keyword, Boolean includeOthersPublic, Integer currentPage, Integer pageSize) {
         Page<KbInfoResp> result = new Page<>();
         User user = ThreadContext.getCurrentUser();
         Page<KnowledgeBase> knowledgeBasePage;
-        if (Boolean.TRUE.equals(user.getIsAdmin())) {
+        if (user.canManageOperations()) {
             knowledgeBasePage = baseMapper.searchByAdmin(new Page<>(currentPage, pageSize), keyword);
         } else {
             knowledgeBasePage = baseMapper.searchByUser(new Page<>(currentPage, pageSize), user.getId(), keyword, includeOthersPublic);
@@ -938,7 +961,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             return;
         }
         User user = ThreadContext.getCurrentUser();
-        if (null != user && (Boolean.TRUE.equals(user.getIsAdmin()) || user.getId().equals(kb.getOwnerId()))) {
+        if (null != user && (user.canManageOperations() || user.getId().equals(kb.getOwnerId()))) {
             return;
         }
         throw new BaseException(A_DATA_NOT_FOUND);
@@ -1036,8 +1059,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         if (null == user) {
             throw new BaseException(A_USER_NOT_EXIST);
         }
-        boolean privilege = user.getIsAdmin();
-        if (privilege) {
+        if (user.canManageOperations()) {
             return;
         }
         LambdaQueryWrapper<KnowledgeBase> wrapper = new LambdaQueryWrapper<>();

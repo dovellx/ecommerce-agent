@@ -7,6 +7,7 @@ import com.moyz.adi.common.annotation.RequireRoles;
 import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.enums.UserRoleEnum;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -181,6 +182,20 @@ class AdminAuthInterceptorTest {
         User operator = roleUser(UserRoleEnum.OPERATOR);
         assertEquals(UserRoleEnum.OPERATOR, operator.resolveRole());
         assertFalse(operator.isSuperAdmin());
+        assertTrue(operator.canManageOperations());
+        assertTrue(legacyAdmin.canManageOperations());
+        assertFalse(roleUser(UserRoleEnum.AGENT).canManageOperations());
+        assertFalse(roleUser(UserRoleEnum.USER).canManageOperations());
+    }
+
+    @Test
+    void asyncDispatchPassesWithoutThreadContextUserForSseCompletion() throws Exception {
+        MockHttpServletRequest asyncReq = request();
+        asyncReq.setDispatcherType(DispatcherType.ASYNC);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertTrue(interceptor.preHandle(asyncReq, response, adminHandler()));
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
     }
 
     private boolean preHandleAllowed(HandlerMethod handler) {

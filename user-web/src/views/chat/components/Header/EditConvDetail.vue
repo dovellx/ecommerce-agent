@@ -4,7 +4,6 @@ import { NButton, NCheckbox, NCheckboxGroup, NFlex, NIcon, NInput, NPopconfirm, 
 import { QuestionCircle16Regular } from '@vicons/fluent'
 import ConvKnowledgeSelector from '@/views/chat/ConvKnowledgeSelector.vue'
 import { useAppStore, useChatStore, useMcpStore } from '@/store'
-import { router } from '@/router'
 import { debounce } from '@/utils/functions/debounce'
 import { emptyCharacter } from '@/utils/functions'
 import api from '@/api'
@@ -106,11 +105,6 @@ function handleDelete(uuid: string, event?: MouseEvent | TouchEvent) {
   }
 }
 
-function gotoMcp() {
-  router.push({ name: 'Mcp' })
-  emit('submitted', false)
-}
-
 watch(() => props.character.uuid, (val) => {
   if (val)
     initEditCharacter(props.character)
@@ -208,9 +202,6 @@ const handleDeleteDebounce = debounce(handleDelete, 600)
               </template>
               <span>{{ t('chat.editCharacterDetail.mcpTip') }}</span>
             </NTooltip>
-            <NButton type="primary" size="tiny" text tag="a" @click="gotoMcp">
-              {{ t('chat.editCharacterDetail.goEnableMoreTools') }}
-            </NButton>
           </div>
           <NCheckboxGroup v-model:value="tmpCharacter.mcpIds" class="flex flex-wrap space-x-2">
             <NCheckbox

@@ -2,6 +2,7 @@ import { RouteRecordRaw } from 'vue-router'
 import { Layout } from '@/router/constant'
 import { OptionsSharp } from '@vicons/ionicons5'
 import { renderIcon } from '@/utils/index'
+import { RoleEnum } from '@/enums/roleEnum'
 
 /**
  * @param name 路由名称, 必须设置,且不能重名
@@ -23,7 +24,8 @@ const routes: Array<RouteRecordRaw> = [
     meta: {
       title: 'route.systemSettings',
       icon: renderIcon(OptionsSharp),
-      sort: 7,
+      sort: 10,
+      roles: [RoleEnum.ADMIN],
     },
     children: [
       {

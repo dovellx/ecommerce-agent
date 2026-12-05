@@ -12,7 +12,6 @@ import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.McpMapper;
 import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.McpHttpParameters;
-import com.moyz.adi.common.util.PrivilegeUtil;
 import com.moyz.adi.common.util.UuidUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
@@ -39,12 +38,13 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
             this.save(mcp);
             result = mcp;
         } else {
-            Mcp mcp = PrivilegeUtil.checkAndGetByUuid(addOrEditReq.getUuid(), this.query(), A_MCP_SERVER_NOT_FOUND);
+            Mcp mcp = getByUuidOrThrow(addOrEditReq.getUuid());
             Mcp updateObj = new Mcp();
             BeanUtils.copyProperties(addOrEditReq, updateObj, "id", "uuid");
             validateHttpBindings(updateObj);
             encryptEnv(updateObj.getPresetParams());
             updateObj.setId(mcp.getId());
+            updateObj.setUuid(mcp.getUuid());
             this.updateById(updateObj);
             result = updateObj;
         }
@@ -83,7 +83,7 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
     }
 
     public int enable(String uuid, Boolean isEnable) {
-        Mcp existObj = PrivilegeUtil.checkAndGetByUuid(uuid, this.query(), A_MCP_SERVER_NOT_FOUND);
+        Mcp existObj = getByUuidOrThrow(uuid);
         Mcp updateObj = new Mcp();
         updateObj.setId(existObj.getId());
         updateObj.setIsEnable(isEnable);
@@ -91,7 +91,19 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
     }
 
     public void softDelete(String uuid) {
-        PrivilegeUtil.checkAndDelete(uuid, this.query(), this.update(), A_MCP_SERVER_NOT_FOUND);
+        Mcp existObj = getByUuidOrThrow(uuid);
+        this.lambdaUpdate()
+                .eq(Mcp::getId, existObj.getId())
+                .set(Mcp::getIsDeleted, true)
+                .update();
+    }
+
+    public Mcp getByUuidOrThrow(String uuid) {
+        return ChainWrappers.lambdaQueryChain(baseMapper)
+                .eq(Mcp::getUuid, uuid)
+                .eq(Mcp::getIsDeleted, false)
+                .oneOpt()
+                .orElseThrow(() -> new BaseException(A_MCP_SERVER_NOT_FOUND));
     }
 
     public Mcp getOrThrow(Long id, boolean decryptEnv) {

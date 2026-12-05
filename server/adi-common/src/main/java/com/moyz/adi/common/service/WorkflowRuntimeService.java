@@ -147,7 +147,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
         WorkflowRuntime runtime = baseMapper.selectWithCheckpoint(uuid);
         User current = ThreadContext.getCurrentUser();
         if (null == runtime || null == current
-                || (!current.getIsAdmin() && !runtime.getUserId().equals(current.getId()))) {
+                || (!current.canManageOperations() && !runtime.getUserId().equals(current.getId()))) {
             return null;
         }
         return runtime;
@@ -213,7 +213,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
 
     public WorkflowRuntime getByUuid(String uuid) {
         return ChainWrappers.lambdaQueryChain(baseMapper)
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), WorkflowRuntime::getUserId, ThreadContext.getCurrentUserId())
+                .eq(!ThreadContext.getCurrentUser().canManageOperations(), WorkflowRuntime::getUserId, ThreadContext.getCurrentUserId())
                 .eq(WorkflowRuntime::getUuid, uuid)
                 .eq(WorkflowRuntime::getIsDeleted, false)
                 .last("limit 1")
@@ -226,7 +226,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
         Page<WorkflowRuntime> page = ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(WorkflowRuntime::getWorkflowId, workflow.getId())
                 .eq(WorkflowRuntime::getIsDeleted, false)
-                .eq(!user.getIsAdmin(), WorkflowRuntime::getUserId, user.getId())
+                .eq(!user.canManageOperations(), WorkflowRuntime::getUserId, user.getId())
                 .orderByDesc(WorkflowRuntime::getUpdateTime)
                 .page(new Page<>(currentPage, pageSize));
         Page<WfRuntimeResp> result = new Page<>();
@@ -239,7 +239,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
     }
 
     public List<WfRuntimeNodeDto> listByRuntimeUuid(String runtimeUuid) {
-        WorkflowRuntime runtime = PrivilegeUtil.checkAndGetByUuid(runtimeUuid, this.query(), ErrorEnum.A_WF_RUNTIME_NOT_FOUND);
+        WorkflowRuntime runtime = PrivilegeUtil.checkAndGetByUuidForOps(runtimeUuid, this.query(), ErrorEnum.A_WF_RUNTIME_NOT_FOUND);
         return workflowRuntimeNodeService.listByWfRuntimeId(runtime.getId());
     }
 
@@ -255,7 +255,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
         User user = ThreadContext.getCurrentUser();
         List<WorkflowRuntime> runtimes = ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(WorkflowRuntime::getWorkflowId, workflow.getId())
-                .eq(!user.getIsAdmin(), WorkflowRuntime::getUserId, user.getId())
+                .eq(!user.canManageOperations(), WorkflowRuntime::getUserId, user.getId())
                 .eq(WorkflowRuntime::getIsDeleted, false)
                 .list();
         List<String> fileUuids = runtimes.stream()
@@ -264,7 +264,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
         fileService.detachRefs(fileUuids);
         boolean deleted = ChainWrappers.lambdaUpdateChain(baseMapper)
                 .eq(WorkflowRuntime::getWorkflowId, workflow.getId())
-                .eq(!user.getIsAdmin(), WorkflowRuntime::getUserId, user.getId())
+                .eq(!user.canManageOperations(), WorkflowRuntime::getUserId, user.getId())
                 .set(WorkflowRuntime::getIsDeleted, true)
                 .update();
         if (deleted) {
@@ -317,7 +317,7 @@ public class WorkflowRuntimeService extends ServiceImpl<WorkflowRunMapper, Workf
      * </p>
      */
     public boolean softDelete(String uuid) {
-        WorkflowRuntime workflowRuntime = PrivilegeUtil.checkAndGetByUuid(uuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
+        WorkflowRuntime workflowRuntime = PrivilegeUtil.checkAndGetByUuidForOps(uuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
         fileService.detachRefs(WfNodeIODataUtil.extractFileUuids(workflowRuntime.getInput()));
         boolean deleted = ChainWrappers.lambdaUpdateChain(baseMapper)
                 .eq(WorkflowRuntime::getId, workflowRuntime.getId())

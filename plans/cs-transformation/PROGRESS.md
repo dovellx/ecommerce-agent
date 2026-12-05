@@ -11,7 +11,7 @@
 | **Phase 0** | 工程减法与底座重构 | `DONE` | `main` | 2026-12-04 | mvn PASS (247/247) / user-web PASS / admin-web PASS |
 | **Phase 1** | 电商模拟域与客服数据地基 | `DONE` | `main` | 2026-12-04 | mvn PASS (266/266) / admin-web PASS / DB Seed & E2E PASS |
 | **Phase 2** | AI 电商客服核心引擎 | `DONE` | `main` | 2026-12-04 | mvn PASS (293/293) / DB Migration 024 & pg_trgm PASS |
-| **Phase 3** | 管理端能力收拢与配置化 | `TODO` | - | - | - |
+| **Phase 3** | 管理端能力收拢与配置化 | `DONE` | `main` | 2026-12-05 | mvn PASS (301/301) / admin-web PASS / user-web PASS / E2E & UI PASS |
 | **Phase 4** | 人机协同、坐席工作台与全新买家端 | `TODO` | - | - | - |
 | **Phase 5** | 工单闭环、运营监控与知识飞轮 | `TODO` | - | - | - |
 
@@ -43,7 +43,8 @@
   - 兜底策略：位于 `com.moyz.adi.admin*` 包内且未标注 `@RequireRoles` 的接口默认 fail-closed，仅放行 `ADMIN`。
   - 状态码约定：未登录返回 `401 Unauthorized`；已登录但角色不匹配返回 `403 Forbidden`（避免 `admin-web` 中低权限员工触发 401 被强制登出）。
   - 向后兼容：`User#resolveRole()` 优先读取 `role`，缺失时按 `isAdmin` 回退（`true -> ADMIN`，否则 `USER`）；`UserService` 新建/编辑用户时双向同步 `role` 与 `isAdmin`。
-  - 已打标分组：系统级（`ADMIN`：`AdminUserController`、`SystemConfigController`、`AdminModelController`、`ModelPlatformController`、`AdminFileController`、`AdminWfComponentController`）；运营级（`ADMIN`/`OPERATOR`：`AdminKbController`、`AdminDocumentController`、`AdminWorkflowController`、`AdminMcpController`、`AdminCharacterController`、`AdminCharacterPresetController`、`TokenMonitorController`、`StatisticController`）。
+  - 异步分发约定：`AdminAuthInterceptor#preHandle` 放行 `DispatcherType.ASYNC` 与 `DispatcherType.ERROR`（首次 `REQUEST` 分发已完成鉴权），确保 `/admin/workflow/run/**`、`/admin/workflow/runtime/resume/**` 等 `SseEmitter` 异步完成后不会因 `ThreadContext` 清空返回 401。
+  - 已打标分组：系统级（`ADMIN`：`AdminUserController`、`SystemConfigController`、`AdminModelController`、`ModelPlatformController`、`AdminFileController#search/del`、`AdminWfComponentController`）；运营级（`ADMIN`/`OPERATOR`：`AdminKbController`、`AdminDocumentController`、`AdminDocumentSegmentController`、`AdminKbGraphController`、`AdminWorkflowController`、`AdminWorkflowRuntimeController`、`AdminMcpController`、`AdminCsBotController`、`AdminCsEngineController`、`AdminEc*Controller`、`AdminFileController#upload/imageUpload`、`AdminCharacterController`、`AdminCharacterPresetController`、`TokenMonitorController`、`StatisticController`）。
 
 ### 2.3 API 与实时端点前缀规范
 - C 端访客/买家客服接口：`/cs/api/**`（`adi-chat`）
@@ -70,6 +71,15 @@
     - `GET /admin/cs/tools`：查询内置 9 个电商系统级工具注册表元数据
     - `GET /admin/cs/bots/{botUuid}/instructions`、`POST /admin/cs/bots/{botUuid}/instructions`：查询与新增按 `BOT:botId` 隔离的客服口径指令
     - `POST /admin/cs/kb/{kbUuid}/reindex`：一键触发知识库全库向量化重建（可用于种子 FAQ 知识库向量化）
+  - **Phase 3 已落地 B 端运营管理与机器人配置中心端点**（全部标注 `@RequireRoles({ADMIN, OPERATOR})`）：
+    - 客服机器人与策略配置（`AdminCsBotController` + `AdminCsEngineController`）：`GET /admin/cs/bots`、`GET /admin/cs/bots/{botUuid}`、`POST /admin/cs/bots/save`、`POST /admin/cs/bots/{botUuid}/enable`、`POST /admin/cs/bots/{botUuid}/default`、`POST /admin/cs/bots/{botUuid}/del`、`GET /admin/cs/models`（脱敏可选模型列表）、`POST /admin/cs/bots/{botUuid}/instructions/{instructionUuid}/update`、`POST /admin/cs/bots/{botUuid}/instructions/{instructionUuid}/del`（注：HTTP DTO 使用标准 camelCase，持久化 `cs_bot.handoff_policy`/`guardrail_config` JSONB 时严格映射 snake_case 且保留未知扩展键，`CsBotAdminResp` 仅返回 `uuid` 不暴露数据库自增 `id`）
+    - 知识库深度管理（`AdminKbController`、`AdminDocumentController`、`AdminDocumentSegmentController`、`AdminKbGraphController`）：
+      - 知识库：`POST /admin/kb/search`、`GET /admin/kb/info/{uuid}`、`POST /admin/kb/saveOrUpdate`、`POST /admin/kb/edit`、`POST /admin/kb/del/{uuid}`、`POST /admin/kb/upload/{uuid}`、`POST /admin/kb/uploadDocs/{uuid}`、`POST /admin/kb/indexing/{uuid}`、`POST /admin/kb/rebuild/{uuid}`、`POST /admin/kb/item/indexing-list`、`GET /admin/kb/indexing/check`
+      - 文档与 QA：`GET/POST /admin/document/search`、`GET /admin/document/info/{uuid}`、`POST /admin/document/saveOrUpdate`、`POST /admin/document/edit`、`GET /admin/document/attachment/{uuid}`、`POST /admin/document/del/{uuid}`、`POST /admin/document/del-batch`、`POST /admin/document/toggle-status`、`POST /admin/document/retryIndex/{uuid}`、`POST /admin/document/rebuild/{uuid}`、`GET /admin/document/indexFailures/{uuid}`、`GET /admin/document/indexProgress/{uuid}`、`POST /admin/document/autoGenerateQa/{uuid}`、`POST /admin/document/importQa/{uuid}`、`POST /admin/document/uploadQa/{kbUuid}`、`GET /admin/document/qaImportTemplate`
+      - 分段/QA/子块：`GET /admin/document-segment/list/{docUuid}`、`POST /admin/document-segment/saveOrUpdate`、`POST /admin/document-segment/del/{uuid}`、`POST /admin/document-segment/toggle-status`、`POST /admin/document-segment/repairVector/{uuid}`、`POST /admin/document-segment/qaPair/saveOrUpdate`、`POST /admin/document-segment/question/saveOrUpdate`、`POST /admin/document-segment/question/del/{uuid}`、`POST /admin/document-segment/child/saveOrUpdate`、`POST /admin/document-segment/child/del/{uuid}`、`POST /admin/document-segment/child/regenerate`
+      - 知识图谱：`GET /admin/knowledge-base-graph/list/{kbItemUuid}`
+    - 工作流可视化编排与试运行（`AdminWorkflowController`、`AdminWorkflowRuntimeController`）：`POST /admin/workflow/search`、`GET /admin/workflow/info/{uuid}`、`POST /admin/workflow/add`、`POST /admin/workflow/copy/{wfUuid}`、`POST /admin/workflow/update`、`POST /admin/workflow/base-info/update`、`POST /admin/workflow/set-public/{wfUuid}`、`POST /admin/workflow/enable`、`POST /admin/workflow/del/{uuid}`、`POST /admin/workflow/run/{wfUuid}`（SSE）、`GET /admin/workflow/operators`、`GET /admin/workflow/component/list`、`POST /admin/workflow/runtime/resume/{runtimeUuid}`（SSE）、`GET /admin/workflow/runtime/page`、`GET /admin/workflow/runtime/nodes/{runtimeUuid}`、`POST /admin/workflow/runtime/clear`、`POST /admin/workflow/runtime/del/{wfRuntimeUuid}`
+    - 运营上传与 MCP 运维：`POST /admin/file/upload`、`POST /admin/file/image/upload`（`@RequireRoles({ADMIN, OPERATOR})`；`/admin/file/search` 与 `/admin/file/del/{uuid}` 维持 `ADMIN` 独占）；`AdminMcpController` 修复 `OPERATOR` 写操作（移除错误的 `adi_mcp.user_id` 权限过滤并透传 `decryptEnv=true`）
 - WebSocket 端点：`/ws/customer`（访客/买家）、`/ws/agent`（人工坐席）
 - 所有外部 URL / 路径参数 / WebSocket 标识与对外 DTO：**仅使用 `uuid`（32位无连字符 UUIDv7）或业务编号（`orderNo`/`afterSaleNo`/`spuCode`），严禁暴露数据库自增 `id`**
 
@@ -362,11 +372,41 @@
   5. Phase 4 接入 WebSocket + 排队路由引擎时，`CsHybridOrchestrator` 在 L1 触发强转人工时已自动将 `cs_session.status` 置为 `QUEUING` 并写入 `handoff_reason` / `skill_group`，在 L4 触发软转人工时输出 `SYSTEM_EVENT(HANDOFF_SUGGESTED)`，可直接无缝衔接排队分发与坐席接管通知。
 
 ### Phase 3 交接日志
-- **状态**：`TODO`
-- **关键改动摘要**：待填写
-- **`admin-web` 依赖与构建变更说明**：待填写
-- **校验结果**：待填写
-- **遗留事项 / 下一阶段注意事项**：待填写
+- **状态**：`DONE`
+- **关键改动摘要**：
+  1. **后端运营权限与接口补齐（`adi-common` + `adi-cs` + `adi-admin`）**：
+     - 在 `User` 新增 `canManageOperations()`（`ADMIN`/`OPERATOR`），升级 `PrivilegeUtil`（新增 `*ForOps` 变体，保持原 `checkAndGet` 给 `UserMcpService`）、`KnowledgeBaseService`、`KbDocumentService`、`WorkflowService`、`WorkflowRuntimeService`、`WorkflowRuntimeNodeService`、`FileService` 放通 `OPERATOR` 运营级读写；修复 `McpService` 因 `adi_mcp` 无 `user_id` 列导致的 `OPERATOR` 报错；升级 `AdminAuthInterceptor` 放行 `ASYNC`/`ERROR` 异步分发，根治 `/admin/**` SSE 端点完成时 401 问题。
+     - 在 `adi-cs` 完善 `CsBotService` 全量 CRUD（`listAllAdminBots`/`getAdminBotByUuid`/`saveOrUpdateBot`/`setBotEnabled`/`setDefaultBot`/`softDeleteBot`，含 `kbUuids -> kbIds` 同步、模型/工具/工作流合法性校验、默认机器人互斥与删除保护、snake_case JSONB 映射与未知键保留），新增 `CsBotAdminResp`/`CsBotSaveReq`/`CsHandoffPolicyDto`/`CsGuardrailConfigDto`（UUID-only），并在 `CharacterMemoryInstructionService` + `CsLongTermMemoryService` 补齐作用域安全的指令更新与软删。
+     - 在 `adi-admin` 补齐 `AdminKbController`、`AdminDocumentController`、`AdminDocumentSegmentController`、`AdminKbGraphController`、`AdminWorkflowController`、`AdminWorkflowRuntimeController`、`AdminCsBotController`、`AdminCsEngineController`、`AdminMcpController`、`AdminFileController` 全部运营端点与 RBAC 护栏，新增 `CsBotServiceTest`、`AdminPhase3ControllersRbacTest` 并扩充 `AdminAuthInterceptorTest`、`KnowledgeBaseServiceAuthorizationTest`。
+  2. **管理端深度能力迁入与配置中心建设（`admin-web`）**：
+     - **RBAC 菜单与路由守卫**：完善 `types/user.d.ts`、`roleEnum.ts`、`store/modules/user.ts`、`store/modules/asyncRoute.ts`（修复父路由权限绕过与切换账号时动态路由残留），为全量菜单路由配置 `meta.roles`；修复 `axios` 请求拦截器对 `FormData` 的 multipart boundary 破坏问题。
+     - **知识库深度管理**（`views/knowledge-base/`）：支持业务分类标签（`PRODUCT`/`POLICY`/`PROMOTION`/`FAQ`）筛选与编辑、文档上传（通用/QA/父子三模式）、QA Excel/CSV 批量导入与模板下载、AI 一键生成/重生成 QA、分段/QA/子块浏览编辑与向量修复、Cytoscape 知识图谱分页可视化。
+     - **工作流可视化画布**（`views/workflow/`）：基于 `@vue-flow/core` + `@vue-flow/background` 迁入可视化拖拽画布、15 类节点属性配置面板、连线与删除、SSE 试运行与 HumanFeedback 人工恢复、运行日志与节点详情抽屉，可直接打开编辑预置 LangGraph4j 售后 SOP 工作流（`019b8500080070008000000000000001`）。
+     - **工具与 MCP 统一管理**（`views/mcp/index.vue`）：双 Tab 统一管理——Tab 1 展示 9 个内置系统级电商工具状态（只读/买家绑定/二次确认标签与默认机器人绑定态），Tab 2 提供外部 MCP 服务全量 CRUD（补齐新建弹窗与 Markdown 预览）。
+     - **客服机器人与策略配置中心**（`views/cs-bot/index.vue`）：多机器人切换/新建/启停/设默认/删除 + 4 分组表单（基础人设/头像上传/欢迎语/猜你想问、主力与轻量模型/绑定知识库/电商工具/售后工作流一键跳转画布、转人工策略阈值与安全护栏配置、全局客服口径指令 Instruction Memory CRUD）。
+  3. **清理 `user-web` 创作者页面与路由**：
+     - 移除 `views/knowledge-base-manage/`、`views/knowledge-base/`、`views/workflow/`、`views/mcp/`、`store/modules/knowledge-base/`、`store/modules/workflow/`、`typings/workflow.d.ts`、`utils/workflow-util.ts`、`hooks/api-doc/use{Knowledge,Workflow,Mcp}Doc.ts`，并同步清理 `App.vue` 左侧导航、`router/index.ts`、`store/modules/index.ts`、`api/index.ts`、`utils/functions/index.ts`、`ApiKeyModal.vue`、`ApiDocPanel.vue`、`InputToolbar.vue`、`EditConvDetail.vue` 与中英文 locales（完整保留 `views/chat/*` 仍依赖的 `cytoscape`、`store/modules/mcp` 与 4 个引用 i18n 键）。
+- **`admin-web` 依赖、构建与菜单路由变更说明**：
+  - **`admin-web/package.json` 依赖变更**：
+    - 新增运行时依赖：`@vue-flow/core`、`@vue-flow/background`、`cytoscape`、`markdown-it`、`markdown-it-link-attributes`、`highlight.js`、`@microsoft/fetch-event-source`、`uuid`、`random-words`、`@iconify/vue`；新增类型依赖：`@types/cytoscape`、`@types/markdown-it`、`@types/markdown-it-link-attributes`、`@types/uuid`。
+    - 构建优化（解决 Vite 3.2 生产打包 V8 OOM）：不引入 `@vicons/fluent`/`@vicons/fa`（改用已有 `@vicons/antd`），并将 `views/ai-model/index.vue` 的 `@vicons/material` 与 `router/modules/{workflow,mcp}.ts` 的 `@vicons/carbon` 改为直接子路径导入（`@vicons/material/es/MonitorHeartRound`、`@vicons/carbon/es/{Flow,Tools}`），将生产构建模块数由 28,000+ 降至 ~6,000，`pnpm build` 在默认堆限制下 17s 内成功完成；`vite.config.ts` 新增 `optimizeDeps.include` 预构建列表。
+  - **`user-web/package.json` 依赖清理**：移除 `@vue-flow/core`、`@vue-flow/background`、`json-editor-vue`、`random-words`、`@vicons/carbon`（保留 `views/chat/RefGraph.vue` 依赖的 `cytoscape` 与 `@types/cytoscape`）。
+  - **`admin-web` 菜单与路由结构（含 RBAC）**：
+    - `ADMIN`/`OPERATOR` 可见：`Dashboard`（`/dashboard/console`）、`CsBot`（`/cs-bot/config` 客服机器人配置）、`Ecommerce`（`/ecommerce/{products,orders,after-sales}` 模拟电商数据）、`KnowledgeBase`（`/knowledge-base/list`、`/knowledge-base/documents` 及隐藏详情子路由 `detail/:kbUuid`、`document/:docUuid/detail`、`document/:docUuid/graph`）、`Workflow`（`/workflow/list` 及隐藏画布路由 `designer/:uuid`，子菜单 `component` 仅 `ADMIN`）、`Mcp`（`/mcp/servers` 工具与 MCP 管理）、`Character`（`/character/*`）、`TokenMonitor`（`/token-monitor/*`）。
+    - 仅 `ADMIN` 可见：`User`（`/user/*`）、`AiModel`（`/model/*`）、`System`（`/system/*`）、`FileCleanup`（`/file-cleanup/*`）。
+- **校验结果**：
+  - `cd server && mvn -B -ntp test`：PASS（7 模块全绿：`adi-common` 255、`adi-ecommerce` 7、`adi-cs` 35、`adi-admin` 3、`adi-bootstrap` 1，合计 **301 tests**，0 failures / 0 errors / 0 skipped）。
+  - `cd admin-web && pnpm lint && pnpm run type-check`：PASS（ESLint + Prettier + `vue-tsc --noEmit` 0 errors），且 `pnpm build` 17s 成功打包无 OOM。
+  - `cd user-web && pnpm run type-check && pnpm lint`：PASS（`vue-tsc --noEmit` + ESLint 0 errors），且 `pnpm run build-only` 15s 成功打包。
+  - 端到端与真实浏览器验证：启动 `adi-bootstrap`（连本地 PG+Redis）与 `admin-web` Vite 开发服务器（`/api` 代理），实测：
+    1. RBAC 验证：`AGENT` 访问 `/admin/{kb,workflow,cs/bots,cs/tools,mcp}/**` 均返回 `403`；`OPERATOR` 放行全部运营接口且访问 `/admin/file/search` 返回 `403`；`ADMIN` 全通。
+    2. 全链路运营闭环（`OPERATOR` 身份）：创建 `bizCategory=FAQ` 知识库 → 下载 QA CSV 模板并上传 FAQ CSV（本地 `bge-small-zh-v1.5` 向量化至 `DONE`）→ 浏览/新增/编辑 QA 问答对与图谱接口 → 加载预置售后 SOP 工作流（6 节点 7 边）并新建 `Start -> Template -> End` 工作流完成 SSE 试运行（`[START]..[DONE]` 无异步 401）与运行日志查询 → 校验 9 个内置工具、脱敏模型列表与 `OPERATOR` 外部 MCP 增改启停 → 新建客服机器人绑定新知识库/新工作流/电商工具并直查 PostgreSQL 确认 `cs_bot` JSONB 严格为 snake_case 且响应不暴露 `id` → 完成口径指令 CRUD，最后清理全部临时测试数据保持种子库洁净。
+    3. 无头 Chrome 真实 UI 冒烟：以 `operator@aideepin.com` 通过 `admin-web` 登录页登录，验证侧边栏 RBAC 菜单正确隐藏系统级菜单，依次渲染知识库列表/详情、工作流列表/可视化画布（实测渲染 6 个 `.vue-flow__node` 与 7 条 `.vue-flow__edge`）、工具与 MCP 中心、客服机器人配置中心，全程 0 未捕获 JS 异常。
+- **遗留事项 / 下一阶段注意事项**：
+  1. Phase 3 未改动数据库表结构，下一可用 SQL 迁移脚本编号仍为 **`025_*`**。
+  2. Phase 4 建设人工坐席工作台时，可直接在 `admin-web` 中新增面向 `RoleEnum.AGENT`（以及 `ADMIN`/`OPERATOR`）的路由模块（如 `/agent/workbench`），并在 `login/index.vue` 或路由守卫中为 `AGENT` 配置登录默认首页跳转至坐席工作台。
+  3. Phase 4 重做 `user-web` 全新买家端（独立购物客服页 + 嵌入式 `embed.js` 挂件）时，可彻底替换剩余的旧 `views/chat/*` 通用聊天组件与 `store/modules/mcp`，并按 `2.4.1` 冻结 Schema 渲染富媒体卡片及对接 `POST /cs/api/actions/confirm` 与 `/ws/customer`。
+  4. 存量 `adi_draw*` 表与 `FileGcMapper.xml` 仍保持不动，留待 Phase 5 统一清理。
 
 ### Phase 4 交接日志
 - **状态**：`TODO`

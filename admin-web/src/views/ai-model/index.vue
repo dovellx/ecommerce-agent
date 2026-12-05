@@ -165,7 +165,7 @@
   } from '@/utils/constants'
   import { getColumns } from './columns'
   import { PlusOutlined } from '@vicons/antd'
-  import { MonitorHeartRound as HealthOutlined } from '@vicons/material'
+  import HealthOutlined from '@vicons/material/es/MonitorHeartRound'
   import { AiModelData } from '/#/aiModel'
   import type { FormItemRule, FormRules } from 'naive-ui'
   import { useDialog } from 'naive-ui'

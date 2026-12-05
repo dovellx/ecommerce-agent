@@ -5,25 +5,35 @@
     <BasicTable
       :columns="columns"
       :request="loadDataTable"
-      :row-key="(row: Data) => row.id"
+      :row-key="(row: Data) => row.uuid"
       ref="actionRef"
       :actionColumn="actionColumn"
-      @update:checked-row-keys="onCheckedRow"
-      :scroll-x="1400"
-    />
+      :scroll-x="1300"
+    >
+      <template #tableTitle>
+        <n-button type="primary" @click="handleCreate">
+          <template #icon>
+            <n-icon>
+              <PlusOutlined />
+            </n-icon>
+          </template>
+          {{ t('workflow.createWorkflow') }}
+        </n-button>
+      </template>
+    </BasicTable>
 
     <n-modal
       v-model:show="showEditModal"
       :show-icon="false"
       preset="dialog"
-      :title="editFormParams.label"
+      :title="editFormParams.uuid ? t('common.edit') : t('workflow.createWorkflow')"
     >
       <n-form
         :model="editFormParams"
-        :rules="newUserRules"
+        :rules="formRules"
         ref="formRef"
         label-placement="left"
-        :label-width="120"
+        :label-width="100"
         class="py-4"
       >
         <n-form-item :label="t('common.title')" path="title">
@@ -32,13 +42,10 @@
         <n-form-item :label="t('common.isPublic')" path="isPublic">
           <n-switch v-model:value="editFormParams.isPublic" />
         </n-form-item>
-        <n-form-item :label="t('common.isEnable')" path="isEnable">
-          <n-switch v-model:value="editFormParams.isEnable" />
-        </n-form-item>
         <n-form-item :label="t('common.description')" path="remark">
           <n-input
             type="textarea"
-            :autosize="{ minRows: 3, maxRows: 10 }"
+            :autosize="{ minRows: 3, maxRows: 8 }"
             :placeholder="t('common.description')"
             v-model:value="editFormParams.remark"
           />
@@ -46,10 +53,10 @@
       </n-form>
       <template #action>
         <n-space>
-          <n-button @click="() => (showEditModal = false)">{{ t('common.cancel') }}</n-button>
-          <n-button type="info" :loading="formBtnLoading" @click="confirmEditForm">{{
-            t('common.confirm')
-          }}</n-button>
+          <n-button @click="showEditModal = false">{{ t('common.cancel') }}</n-button>
+          <n-button type="primary" :loading="formBtnLoading" @click="confirmEditForm">
+            {{ t('common.confirm') }}
+          </n-button>
         </n-space>
       </template>
     </n-modal>
@@ -58,19 +65,26 @@
 
 <script lang="ts" setup>
   import { h, reactive, ref } from 'vue'
+  import { useRouter } from 'vue-router'
+  import { PlusOutlined } from '@vicons/antd'
   import { BasicTable, TableAction } from '@/components/Table'
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
   import workflowApi from '@/api/workflow'
   import { getColumns, Data } from './columns'
-  import { type FormRules } from 'naive-ui'
-  import { useDialog } from 'naive-ui'
+  import { type FormRules, useDialog } from 'naive-ui'
   import { t } from '@/locales'
 
+  const router = useRouter()
   const columns = getColumns()
+  const dialog = useDialog()
+  const formRef: any = ref(null)
+  const actionRef = ref()
+  const showEditModal = ref(false)
+  const formBtnLoading = ref(false)
 
-  const newUserRules: FormRules = {
+  const formRules: FormRules = {
     title: {
-      required: false,
+      required: true,
       trigger: ['blur', 'input'],
       message: () => t('common.title'),
     },
@@ -83,9 +97,6 @@
       label: t('common.title'),
       componentProps: {
         placeholder: t('common.title'),
-        onInput: (e: any) => {
-          console.log(e)
-        },
       },
     },
     {
@@ -93,19 +104,11 @@
       component: 'NSelect',
       label: t('common.isPublic'),
       componentProps: {
+        clearable: true,
         options: [
-          {
-            label: t('common.yes'),
-            value: true,
-          },
-          {
-            label: t('common.no'),
-            value: false,
-          },
+          { label: t('common.yes'), value: true },
+          { label: t('common.no'), value: false },
         ],
-        onUpdateValue: (e: any) => {
-          console.log(e)
-        },
       },
     },
     {
@@ -113,91 +116,55 @@
       component: 'NSelect',
       label: t('common.isEnable'),
       componentProps: {
+        clearable: true,
         options: [
-          {
-            label: t('common.yes'),
-            value: true,
-          },
-          {
-            label: t('common.no'),
-            value: false,
-          },
+          { label: t('common.yes'), value: true },
+          { label: t('common.no'), value: false },
         ],
-        onUpdateValue: (e: any) => {
-          console.log(e)
-        },
-      },
-    },
-    {
-      field: 'createTime',
-      component: 'NDatePicker',
-      label: t('common.createTime'),
-      componentProps: {
-        type: 'datetimerange',
-        clearable: true,
-      },
-    },
-    {
-      field: 'updateTime',
-      component: 'NDatePicker',
-      label: t('common.updateTime'),
-      componentProps: {
-        type: 'datetimerange',
-        clearable: true,
       },
     },
   ]
 
-  const formRef: any = ref(null)
-  const actionRef = ref()
-  const dialog = useDialog()
-  const showEditModal = ref(false)
-  const formBtnLoading = ref(false)
   const editFormParams = reactive({
-    label: t('common.edit'),
     uuid: '',
     title: '',
     remark: '',
-    isPublic: false,
-    isEnable: false,
+    isPublic: true,
   })
 
   const actionColumn = reactive({
-    width: 200,
+    width: 280,
     title: t('common.action'),
     key: 'action',
     fixed: 'right',
-    render(record) {
+    render(record: Data) {
       return h(TableAction as any, {
         style: 'button',
         actions: [
           {
+            label: t('workflow.visualDesigner'),
+            type: 'primary',
+            onClick: () => openDesigner(record.uuid),
+          },
+          {
             label: t('common.edit'),
-            onClick: handleEdit.bind(null, record),
-          },
-          {
-            label: t('common.disable'),
-            onClick: handleDisable.bind(null, record),
-            ifShow: () => {
-              return record.isEnable
-            },
-          },
-          {
-            label: t('common.enable'),
-            onClick: handleEnable.bind(null, record),
-            ifShow: () => {
-              return !record.isEnable
-            },
+            onClick: () => handleEdit(record),
           },
         ],
         dropDownActions: [
+          { label: t('workflow.copyWorkflow'), key: 'copy' },
           {
-            label: t('common.delete'),
-            key: 'delete',
+            label: record.isEnable ? t('common.disable') : t('common.enable'),
+            key: 'toggle-enable',
           },
+          { label: t('common.delete'), key: 'delete' },
         ],
-        select: (key) => {
-          if (key === 'delete') {
+        select: (key: string) => {
+          if (key === 'copy') {
+            handleCopy(record)
+          } else if (key === 'toggle-enable') {
+            handleToggleEnable(record)
+          } else if (key === 'delete') {
             dialog.warning({
               title: t('common.tip'),
               content: `${t('common.deleteConfirmPrefix')} ${record.title} ${t(
@@ -205,12 +172,7 @@
               )}`,
               positiveText: t('common.positiveText'),
               negativeText: t('common.negativeText'),
-              onPositiveClick: () => {
-                handleDel(record)
-              },
-              onNegativeClick: () => {
-                console.log('已取消')
-              },
+              onPositiveClick: () => handleDel(record),
             })
           }
         },
@@ -220,7 +182,7 @@
 
   const [register, { getFieldsValue }] = useForm({
     gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
-    labelWidth: 120,
+    labelWidth: 96,
     schemas,
   })
 
@@ -229,66 +191,92 @@
     return resp.data
   }
 
-  function onCheckedRow(rowKeys) {
-    console.log(rowKeys)
-  }
-
   function reloadTable() {
-    actionRef.value.reload()
+    actionRef.value?.reload()
   }
 
-  function confirmEditForm(e) {
+  function openDesigner(uuid: string) {
+    router.push({ name: 'WorkflowDesigner', params: { uuid } })
+  }
+
+  function handleCreate() {
+    Object.assign(editFormParams, { uuid: '', title: '', remark: '', isPublic: true })
+    showEditModal.value = true
+  }
+
+  function handleEdit(record: Data) {
+    Object.assign(editFormParams, {
+      uuid: record.uuid,
+      title: record.title,
+      remark: record.remark || '',
+      isPublic: !!record.isPublic,
+    })
+    showEditModal.value = true
+  }
+
+  function confirmEditForm(e: MouseEvent) {
     e.preventDefault()
-    formBtnLoading.value = true
-    formRef.value.validate(async (errors) => {
-      if (!errors) {
-        await workflowApi.updateBaseInfo(editFormParams)
-        window['$message'].success(t('common.editSuccess'))
-        setTimeout(() => {
-          showEditModal.value = false
-          reloadTable()
-        })
-      } else {
+    formRef.value.validate(async (errors: any) => {
+      if (errors) {
         window['$message'].error(t('common.fillCompleteInfo'))
+        return
       }
-      formBtnLoading.value = false
+      formBtnLoading.value = true
+      try {
+        if (editFormParams.uuid) {
+          const resp = await workflowApi.updateBaseInfo({ ...editFormParams })
+          if (resp.success) {
+            window['$message'].success(t('common.editSuccess'))
+            showEditModal.value = false
+            reloadTable()
+          }
+        } else {
+          const resp = await workflowApi.add({
+            title: editFormParams.title,
+            remark: editFormParams.remark,
+            isPublic: editFormParams.isPublic,
+          })
+          if (resp.success && resp.data?.uuid) {
+            window['$message'].success(t('common.createSuccess'))
+            showEditModal.value = false
+            openDesigner(resp.data.uuid)
+          }
+        }
+      } finally {
+        formBtnLoading.value = false
+      }
     })
   }
 
-  function handleEdit(record: Recordable) {
-    showEditModal.value = true
-    Object.assign(editFormParams, record)
-    editFormParams.label = t('common.edit')
+  async function handleCopy(record: Data) {
+    const resp = await workflowApi.copy(record.uuid)
+    if (resp.success) {
+      window['$message'].success(t('workflow.copySuccess'))
+      reloadTable()
+    }
   }
 
-  async function handleEnable(record: Recordable) {
-    await workflowApi.setEnable({ uuid: record.uuid, isEnable: true })
-    window['$message'].success(t('common.operationSuccess'))
-    reloadTable()
-  }
-
-  async function handleDisable(record: Recordable) {
-    await workflowApi.setEnable({ uuid: record.uuid, isEnable: false })
-    window['$message'].success(t('common.operationSuccess'))
-    reloadTable()
-  }
-
-  function handleSubmit(values: Recordable) {
-    console.log(values)
-    reloadTable()
-  }
-
-  function handleReset(values: Recordable) {
-    console.log(values)
-  }
-
-  async function handleDel(record: Recordable) {
-    let { success } = await workflowApi.del(record.uuid)
-    if (success) {
+  async function handleToggleEnable(record: Data) {
+    const resp = await workflowApi.setEnable({ uuid: record.uuid, isEnable: !record.isEnable })
+    if (resp.success) {
       window['$message'].success(t('common.operationSuccess'))
       reloadTable()
     }
   }
-</script>
 
-<style lang="less" scoped></style>
+  async function handleDel(record: Data) {
+    const resp = await workflowApi.del(record.uuid)
+    if (resp.success) {
+      window['$message'].success(t('common.deleteSuccess'))
+      reloadTable()
+    }
+  }
+
+  function handleSubmit() {
+    reloadTable()
+  }
+
+  function handleReset() {
+    setTimeout(() => reloadTable())
+  }
+</script>

@@ -1,18 +1,34 @@
+import { h } from 'vue'
+import { NTag } from 'naive-ui'
 import { BasicColumn } from '@/components/Table'
 import { useI18n } from '@/locales'
 import { wrapTableTitle } from '@/utils'
+import { getKbBizCategoryLabel, getKbBizCategoryTagType } from '@/utils/csConstants'
 
 export interface KbInfoData {
-  id: string
+  id: number
   uuid: string
   title: string
   remark: string
+  bizCategory: string
   ownerUuid: string
   ownerName: string
   isPublic: boolean
+  isStrict: boolean
   starCount: number
   itemCount: number
   embeddingCount: number
+  ingestMaxOverlapSize: number
+  ingestSplitStrategy: string
+  ingestMaxSegmentSize: number
+  ingestCustomSeparator: string
+  ingestModelId: number
+  ingestModelName: string
+  ingestTokenEstimator: string
+  retrieveMaxResults: number
+  retrieveMinScore: number
+  queryLlmTemperature: number
+  querySystemMessage: string
   createTime: string
   updateTime: string
 }
@@ -21,19 +37,22 @@ export function getColumns(): BasicColumn<KbInfoData>[] {
   const { t } = useI18n()
   return [
     {
-      title: 'id',
-      key: 'id',
-      width: 50,
-    },
-    {
       title: t('columns.name'),
       key: 'title',
-      width: 150,
+      width: 200,
+      ellipsis: true,
     },
     {
-      title: t('columns.ownerName'),
-      key: 'ownerName',
+      title: t('knowledgeBase.bizCategory'),
+      key: 'bizCategory',
       width: 150,
+      render(row) {
+        return h(
+          NTag,
+          { size: 'small', type: getKbBizCategoryTagType(row.bizCategory), bordered: false },
+          { default: () => getKbBizCategoryLabel(row.bizCategory) }
+        )
+      },
     },
     {
       title: t('columns.itemCount'),
@@ -43,27 +62,24 @@ export function getColumns(): BasicColumn<KbInfoData>[] {
     {
       title: t('columns.embeddingCount'),
       key: 'embeddingCount',
-      width: 80,
-    },
-    {
-      title: t('columns.starCount'),
-      key: 'starCount',
-      width: 80,
+      width: 90,
     },
     {
       title: t('columns.isPublic'),
       key: 'isPublic',
       width: 80,
       render(row) {
-        return row.isPublic ? t('common.yes') : t('common.no')
+        return h(
+          NTag,
+          { size: 'small', type: row.isPublic ? 'success' : 'default', bordered: false },
+          { default: () => (row.isPublic ? t('common.yes') : t('common.no')) }
+        )
       },
     },
     {
-      key: 'ingestMaxOverlapSize',
-      width: 100,
-      title(_column) {
-        return wrapTableTitle(t('columns.ingestMaxOverlapSize'))
-      },
+      title: t('columns.ownerName'),
+      key: 'ownerName',
+      width: 130,
     },
     {
       key: 'ingestSplitStrategy',
@@ -101,26 +117,9 @@ export function getColumns(): BasicColumn<KbInfoData>[] {
       },
     },
     {
-      key: 'queryLlmTemperature',
-      width: 120,
-      title(_column) {
-        return wrapTableTitle(t('columns.queryLlmTemperature'))
-      },
-    },
-    {
-      title: t('columns.querySystemMessage'),
-      key: 'querySystemMessage',
-      width: 150,
-    },
-    {
-      title: t('columns.createTime'),
-      key: 'createTime',
-      width: 180,
-    },
-    {
       title: t('columns.updateTime'),
       key: 'updateTime',
-      width: 180,
+      width: 170,
     },
   ]
 }

@@ -2,11 +2,10 @@ package com.moyz.adi.admin.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.moyz.adi.common.annotation.RequireRoles;
-import com.moyz.adi.common.base.ThreadContext;
-import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.dto.mcp.McpAddOrEditReq;
 import com.moyz.adi.common.dto.mcp.McpSearchReq;
 import com.moyz.adi.common.entity.Mcp;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.service.McpService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.annotation.Resource;
@@ -16,8 +15,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 /**
-* MCP information can only be maintained by system administrators
- * MCP信息只能由系统管理员进行维护
+ * MCP 服务配置管理（ADMIN / OPERATOR）
  */
 @RequireRoles({UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR})
 @RestController
@@ -30,18 +28,20 @@ public class AdminMcpController {
 
     @Operation(summary = "搜索列表 | Search List")
     @PostMapping(value = "/search")
-    public Page<Mcp> search(@RequestBody McpSearchReq req, @NotNull @Min(1) Integer currentPage, @NotNull @Min(10) Integer pageSize) {
-        return mcpService.search(req, currentPage, pageSize, true);
+    public Page<Mcp> search(@RequestBody(required = false) McpSearchReq req,
+                            @RequestParam(defaultValue = "1") @NotNull @Min(1) Integer currentPage,
+                            @RequestParam(defaultValue = "10") @NotNull @Min(1) Integer pageSize) {
+        return mcpService.search(req != null ? req : new McpSearchReq(), currentPage, pageSize, true);
     }
 
     @PostMapping("/add")
     public Mcp save(@Validated @RequestBody McpAddOrEditReq commentAddReq) {
-        return mcpService.addOrUpdate(commentAddReq, ThreadContext.getCurrentUser().getIsAdmin());
+        return mcpService.addOrUpdate(commentAddReq, true);
     }
 
     @PostMapping("/edit")
     public Mcp edit(@Validated @RequestBody McpAddOrEditReq commentAddReq) {
-        return mcpService.addOrUpdate(commentAddReq, ThreadContext.getCurrentUser().getIsAdmin());
+        return mcpService.addOrUpdate(commentAddReq, true);
     }
 
     @PostMapping("/enable")

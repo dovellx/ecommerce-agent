@@ -87,6 +87,14 @@ public class User extends BaseEntity {
         return resolveRole() == UserRoleEnum.ADMIN;
     }
 
+    /**
+     * 运营与管理权限（ADMIN 或 OPERATOR）：允许维护知识库、工作流、MCP、客服机器人与模拟电商数据。
+     */
+    @JsonIgnore
+    public boolean canManageOperations() {
+        return hasAnyRole(UserRoleEnum.ADMIN, UserRoleEnum.OPERATOR);
+    }
+
     @JsonIgnore
     public boolean hasAnyRole(UserRoleEnum... allowedRoles) {
         if (allowedRoles == null || allowedRoles.length == 0) {

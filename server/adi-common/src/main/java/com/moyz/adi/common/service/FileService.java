@@ -264,9 +264,11 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
     }
 
     public AdiFile getByUuid(String uuid) {
+        User currentUser = ThreadContext.getCurrentUser();
         return this.lambdaQuery()
                 .eq(AdiFile::getUuid, uuid)
-                .eq(AdiFile::getUserId, ThreadContext.getCurrentUserId())
+                .eq(AdiFile::getIsDeleted, false)
+                .eq(currentUser == null || !currentUser.canManageOperations(), AdiFile::getUserId, ThreadContext.getCurrentUserId())
                 .oneOpt().orElse(null);
     }
 
@@ -281,8 +283,9 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
         if (StringUtils.isBlank(ThreadContext.getToken())) {
             throw new BaseException(A_AI_IMAGE_NO_AUTH);
         }
+        User currentUser = ThreadContext.getCurrentUser();
         AdiFile adiFile = this.lambdaQuery()
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), AdiFile::getUserId, ThreadContext.getCurrentUserId())
+                .eq(currentUser == null || !currentUser.canManageOperations(), AdiFile::getUserId, ThreadContext.getCurrentUserId())
                 .eq(AdiFile::getUuid, uuid)
                 .oneOpt().orElse(null);
         if (null == adiFile) {

@@ -7,6 +7,7 @@ import com.moyz.adi.common.entity.KnowledgeBase;
 import com.moyz.adi.common.entity.KnowledgeBaseMessage;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.enums.UserRoleEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.KnowledgeBaseMapper;
 import com.moyz.adi.common.util.SpringUtil;
@@ -143,6 +144,27 @@ class KnowledgeBaseServiceAuthorizationTest {
         ThreadContext.setCurrentUser(user(7L, true));
 
         assertTrue(knowledgeBaseService.indexItems(List.of("item-1"), List.of("embedding")));
+    }
+
+    @Test
+    void privateKnowledgeBaseAndIndexingAllowOperatorButRejectAgent() {
+        KnowledgeBase knowledgeBase = knowledgeBase(11L, 42L, false);
+        when(knowledgeBaseMapper.selectOne(any())).thenReturn(knowledgeBase);
+        when(knowledgeBaseMapper.getByItemUuid("item-1")).thenReturn(knowledgeBase);
+        when(stringRedisTemplate.hasKey(anyString())).thenReturn(false);
+        when(kbDocumentService.checkAndIndexing(any(), any(), any())).thenReturn(true);
+
+        User operator = user(8L, false);
+        operator.setRole(UserRoleEnum.OPERATOR.getValue());
+        ThreadContext.setCurrentUser(operator);
+        assertSame(knowledgeBase, knowledgeBaseService.getReadableOrThrow("private-kb"));
+        assertTrue(knowledgeBaseService.indexItems(List.of("item-1"), List.of("embedding")));
+
+        User agent = user(9L, false);
+        agent.setRole(UserRoleEnum.AGENT.getValue());
+        ThreadContext.setCurrentUser(agent);
+        assertThrows(BaseException.class, () -> knowledgeBaseService.getReadableOrThrow("private-kb"));
+        assertThrows(BaseException.class, () -> knowledgeBaseService.indexItems(List.of("item-1"), List.of("embedding")));
     }
 
     private static KnowledgeBase knowledgeBase(Long id, Long ownerId, boolean isPublic) {

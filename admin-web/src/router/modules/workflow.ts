@@ -1,46 +1,50 @@
 import { RouteRecordRaw } from 'vue-router'
 import { Layout } from '@/router/constant'
-import { Flow } from '@vicons/carbon'
+import Flow from '@vicons/carbon/es/Flow'
 import { renderIcon } from '@/utils/index'
+import { RoleEnum } from '@/enums/roleEnum'
 
-/**
- * @param name 路由名称, 必须设置,且不能重名
- * @param meta 路由元信息（路由附带扩展信息）
- * @param redirect 重定向地址, 访问这个路由时,自定进行重定向
- * @param meta.disabled 禁用整个菜单
- * @param meta.title 菜单名称
- * @param meta.icon 菜单图标
- * @param meta.keepAlive 缓存该路由
- * @param meta.sort 排序越小越排前
- *
- * */
 const routes: Array<RouteRecordRaw> = [
   {
     path: '/workflow',
     name: 'Workflow',
-    redirect: '/workflow/component',
+    redirect: '/workflow/list',
     component: Layout,
     meta: {
       title: 'route.workflow',
       icon: renderIcon(Flow),
-      sort: 5,
+      sort: 4,
+      roles: [RoleEnum.ADMIN, RoleEnum.OPERATOR],
     },
     children: [
-      {
-        path: 'component',
-        name: 'Components',
-        meta: {
-          title: 'route.workflowComponent',
-        },
-        component: () => import('@/views/workflow/wf-component/index.vue'),
-      },
       {
         path: 'list',
         name: 'Workflows',
         meta: {
           title: 'route.workflowList',
+          roles: [RoleEnum.ADMIN, RoleEnum.OPERATOR],
         },
         component: () => import('@/views/workflow/index.vue'),
+      },
+      {
+        path: 'designer/:uuid',
+        name: 'WorkflowDesigner',
+        meta: {
+          title: 'route.workflowDesigner',
+          hidden: true,
+          activeMenu: 'Workflows',
+          roles: [RoleEnum.ADMIN, RoleEnum.OPERATOR],
+        },
+        component: () => import('@/views/workflow/designer.vue'),
+      },
+      {
+        path: 'component',
+        name: 'Components',
+        meta: {
+          title: 'route.workflowComponent',
+          roles: [RoleEnum.ADMIN],
+        },
+        component: () => import('@/views/workflow/wf-component/index.vue'),
       },
     ],
   },

@@ -58,7 +58,7 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
       },
     },
     optimizeDeps: {
-      include: [],
+      include: ['@vue-flow/core', '@vue-flow/background', 'cytoscape', 'markdown-it'],
       exclude: ['vue-demi'],
     },
     build: {

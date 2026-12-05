@@ -30,8 +30,9 @@ public class WorkflowRuntimeNodeService extends ServiceImpl<WorkflowRuntimeNodeM
 
 
     public List<WfRuntimeNodeDto> listByWfRuntimeId(long runtimeId) {
+        User currentUser = ThreadContext.getCurrentUser();
         List<WorkflowRuntimeNode> workflowNodeList = ChainWrappers.lambdaQueryChain(baseMapper)
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), WorkflowRuntimeNode::getUserId, ThreadContext.getCurrentUser().getId())
+                .eq(currentUser == null || !currentUser.canManageOperations(), WorkflowRuntimeNode::getUserId, ThreadContext.getCurrentUserId())
                 .eq(WorkflowRuntimeNode::getWorkflowRuntimeId, runtimeId)
                 .eq(WorkflowRuntimeNode::getIsDeleted, false)
                 .orderByAsc(WorkflowRuntimeNode::getId)

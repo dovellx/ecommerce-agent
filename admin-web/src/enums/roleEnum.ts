@@ -1,7 +1,6 @@
 export enum RoleEnum {
-  // 管理员
-  ADMIN = 'admin',
-
-  // 普通用户
-  NORMAL = 'normal',
+  ADMIN = 'ADMIN',
+  OPERATOR = 'OPERATOR',
+  AGENT = 'AGENT',
+  USER = 'USER',
 }

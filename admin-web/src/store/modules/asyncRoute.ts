@@ -40,8 +40,13 @@ function filter<T = any>(
     return list
       .map((node: any) => ({ ...node }))
       .filter((node) => {
-        node[children] = node[children] && listFilter(node[children])
-        return func(node) || (node[children] && node[children].length)
+        if (!func(node)) {
+          return false
+        }
+        if (node[children]) {
+          node[children] = listFilter(node[children])
+        }
+        return true
       })
   }
 
@@ -88,10 +93,19 @@ export const useAsyncRouteStore = defineStore({
     },
     async generateRoutes(data) {
       let accessedRouters
-      const permissionsList = data.permissions ?? []
+      const permissionsList = data?.permissions ?? []
+      const userRole = (data?.role || (data?.isAdmin ? 'ADMIN' : ''))
+        .toString()
+        .trim()
+        .toUpperCase()
       const routeFilter = (route) => {
         const { meta } = route
-        const { permissions } = meta || {}
+        const { permissions, roles } = meta || {}
+        if (Array.isArray(roles) && roles.length > 0) {
+          if (!userRole || !roles.includes(userRole)) {
+            return false
+          }
+        }
         if (!permissions) return true
         return permissionsList.some((item) => permissions.includes(item.value))
       }

@@ -106,7 +106,13 @@ const transform: AxiosTransform = {
         config.params = undefined
       }
     } else {
-      if (!isString(params)) {
+      if (config.data instanceof FormData) {
+        if (config.headers) {
+          delete (config.headers as Recordable)['Content-Type']
+          delete (config.headers as Recordable)['content-type']
+        }
+        config.params = params
+      } else if (!isString(params)) {
         formatDate && formatRequestDate(params)
         if (Reflect.has(config, 'data') && config.data && Object.keys(config.data).length > 0) {
           config.data = data

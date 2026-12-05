@@ -2,6 +2,7 @@ import { RouteRecordRaw } from 'vue-router'
 import { Layout } from '@/router/constant'
 import { CodeSandboxOutlined } from '@vicons/antd'
 import { renderIconWithProps } from '@/utils/index'
+import { RoleEnum } from '@/enums/roleEnum'
 
 /**
  * @param name 路由名称, 必须设置,且不能重名
@@ -23,7 +24,8 @@ const routes: Array<RouteRecordRaw> = [
     meta: {
       title: 'route.modelManagement',
       icon: renderIconWithProps(CodeSandboxOutlined, { size: 24 }),
-      sort: 3,
+      sort: 8,
+      roles: [RoleEnum.ADMIN],
     },
     children: [
       {

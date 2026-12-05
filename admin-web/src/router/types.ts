@@ -22,6 +22,7 @@ export interface Meta {
   // 是否忽略权限
   ignoreAuth?: boolean
   permissions?: string[]
+  roles?: string[]
   // 是否不缓存
   noKeepAlive?: boolean
   // 是否固定在tab上

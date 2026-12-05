@@ -2,10 +2,13 @@ package com.moyz.adi.common.service;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.entity.CharacterMemoryInstruction;
+import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.CharacterMemoryInstructionMapper;
 import com.moyz.adi.common.memory.vo.MemoryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
@@ -172,5 +175,58 @@ public class CharacterMemoryInstructionService extends ServiceImpl<CharacterMemo
                 .set(CharacterMemoryInstruction::getIsDeleted, true)
                 .eq(CharacterMemoryInstruction::getUuid, uuid)
                 .update();
+    }
+
+    /**
+     * 按作用域严格校验归属后更新指令内容（用于管理端编辑客服机器人口径指令）。
+     */
+    public CharacterMemoryInstruction updateContentByScope(String uuid, MemoryScope scope, String content, Long userId) {
+        if (StringUtils.isAnyBlank(uuid, content) || scope == null) {
+            throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
+        }
+        CharacterMemoryInstruction existing = findAliveByUuidAndScope(uuid, scope);
+        if (existing == null) {
+            throw new BaseException(ErrorEnum.A_DATA_NOT_FOUND.getCode(), "口径指令不存在: " + uuid);
+        }
+        String trimmed = content.trim();
+        lambdaUpdate()
+                .eq(CharacterMemoryInstruction::getId, existing.getId())
+                .set(CharacterMemoryInstruction::getContent, trimmed)
+                .set(CharacterMemoryInstruction::getUserId, userId != null ? userId : -1L)
+                .update();
+        return getById(existing.getId());
+    }
+
+    /**
+     * 按作用域严格校验归属后软删除指令（用于管理端删除客服机器人口径指令）。
+     */
+    public boolean softDeleteByScope(String uuid, MemoryScope scope) {
+        if (StringUtils.isBlank(uuid) || scope == null) {
+            throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
+        }
+        CharacterMemoryInstruction existing = findAliveByUuidAndScope(uuid, scope);
+        if (existing == null) {
+            throw new BaseException(ErrorEnum.A_DATA_NOT_FOUND.getCode(), "口径指令不存在: " + uuid);
+        }
+        return lambdaUpdate()
+                .eq(CharacterMemoryInstruction::getId, existing.getId())
+                .set(CharacterMemoryInstruction::getIsDeleted, true)
+                .update();
+    }
+
+    private CharacterMemoryInstruction findAliveByUuidAndScope(String uuid, MemoryScope scope) {
+        if (scope.isCharacter()) {
+            return lambdaQuery()
+                    .eq(CharacterMemoryInstruction::getUuid, uuid.trim())
+                    .eq(CharacterMemoryInstruction::getCharacterId, scope.getScopeId())
+                    .eq(CharacterMemoryInstruction::getIsDeleted, false)
+                    .one();
+        }
+        return lambdaQuery()
+                .eq(CharacterMemoryInstruction::getUuid, uuid.trim())
+                .eq(CharacterMemoryInstruction::getScopeType, scope.getScopeType().getValue())
+                .eq(CharacterMemoryInstruction::getScopeId, scope.getScopeId())
+                .eq(CharacterMemoryInstruction::getIsDeleted, false)
+                .one();
     }
 }

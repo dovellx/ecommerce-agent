@@ -2,6 +2,8 @@ export type UserInfoType = {
   uuid: string
   name: string
   email: string
+  role?: string
+  isAdmin?: boolean
 }
 export interface IUserState {
   token: string

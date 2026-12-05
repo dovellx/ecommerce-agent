@@ -5,27 +5,37 @@
     <BasicTable
       :columns="columns"
       :request="loadDataTable"
-      :row-key="(row: KbInfoData) => row.id"
+      :row-key="(row: KbInfoData) => row.uuid"
       ref="actionRef"
       :actionColumn="actionColumn"
-      @update:checked-row-keys="onCheckedRow"
-      :scroll-x="2000"
-    />
+      :scroll-x="1600"
+    >
+      <template #tableTitle>
+        <n-button type="primary" @click="handleCreate">
+          <template #icon>
+            <n-icon>
+              <PlusOutlined />
+            </n-icon>
+          </template>
+          {{ t('knowledgeBase.createKb') }}
+        </n-button>
+      </template>
+    </BasicTable>
 
     <n-modal
       v-model:show="showEditModal"
       :show-icon="false"
       preset="dialog"
-      :title="t('common.edit')"
-      class="min-w-[600px]"
+      :title="editFormParams.uuid ? t('common.edit') : t('knowledgeBase.createKb')"
+      class="min-w-[660px]"
     >
       <n-form
         :model="editFormParams"
-        :rules="newRecordRules"
+        :rules="formRules"
         ref="formRef"
         label-placement="left"
-        :label-width="150"
-        class="py-4"
+        :label-width="155"
+        class="py-3 max-h-[68vh] overflow-y-auto pr-2"
       >
         <n-form-item :label="t('common.title')" path="title">
           <n-input
@@ -33,9 +43,17 @@
             v-model:value="editFormParams.title"
           />
         </n-form-item>
+        <n-form-item :label="t('knowledgeBase.bizCategory')" path="bizCategory">
+          <n-select
+            :placeholder="t('knowledgeBase.bizCategoryPlaceholder')"
+            :options="bizCategoryOpts"
+            v-model:value="editFormParams.bizCategory"
+          />
+        </n-form-item>
         <n-form-item :label="t('common.description')" path="remark">
           <n-input
             type="textarea"
+            :autosize="{ minRows: 2, maxRows: 4 }"
             :placeholder="t('common.description')"
             v-model:value="editFormParams.remark"
           />
@@ -46,26 +64,11 @@
         <n-form-item :label="t('knowledgeBase.isStrict')" path="isStrict">
           <n-switch v-model:value="editFormParams.isStrict" />
         </n-form-item>
-        <n-form-item :label="t('knowledgeBase.ingestMaxOverlapSize')" path="ingestMaxOverlapSize">
-          <n-input-number
-            :placeholder="t('knowledgeBase.ingestMaxOverlapSize')"
-            v-model:value="editFormParams.ingestMaxOverlapSize"
-            class="flex-grow"
-          />
-        </n-form-item>
         <n-form-item :label="t('knowledgeBase.ingestSplitStrategy')" path="ingestSplitStrategy">
           <n-select
             :placeholder="t('knowledgeBase.ingestSplitStrategy')"
             :options="splitStrategyOpts"
             v-model:value="editFormParams.ingestSplitStrategy"
-          />
-        </n-form-item>
-        <n-form-item :label="t('knowledgeBase.ingestMaxSegmentSize')" path="ingestMaxSegmentSize">
-          <n-input-number
-            :placeholder="t('knowledgeBase.ingestMaxSegmentSize')"
-            v-model:value="editFormParams.ingestMaxSegmentSize"
-            :min="100"
-            class="flex-grow"
           />
         </n-form-item>
         <n-form-item
@@ -81,7 +84,22 @@
             tag
           />
         </n-form-item>
-        <n-form-item :label="t('knowledgeBase.ingestModelName')" path="ingestModelName">
+        <n-form-item :label="t('knowledgeBase.ingestMaxSegmentSize')" path="ingestMaxSegmentSize">
+          <n-input-number
+            v-model:value="editFormParams.ingestMaxSegmentSize"
+            :min="100"
+            :max="10000"
+            class="flex-grow"
+          />
+        </n-form-item>
+        <n-form-item :label="t('knowledgeBase.ingestMaxOverlapSize')" path="ingestMaxOverlapSize">
+          <n-input-number
+            v-model:value="editFormParams.ingestMaxOverlapSize"
+            :min="0"
+            class="flex-grow"
+          />
+        </n-form-item>
+        <n-form-item :label="t('knowledgeBase.ingestModelName')" path="ingestModelId">
           <n-select
             :placeholder="t('knowledgeBase.ingestModelNamePlaceholder')"
             :options="aiModelOpts"
@@ -100,16 +118,17 @@
         </n-form-item>
         <n-form-item :label="t('knowledgeBase.retrieveMaxResults')" path="retrieveMaxResults">
           <n-input-number
-            :placeholder="t('knowledgeBase.retrieveMaxResults')"
             v-model:value="editFormParams.retrieveMaxResults"
+            :min="1"
+            :max="20"
             class="flex-grow"
           />
         </n-form-item>
         <n-form-item :label="t('knowledgeBase.retrieveMinScore')" path="retrieveMinScore">
           <n-input-number
-            :placeholder="t('knowledgeBase.retrieveMinScore')"
             v-model:value="editFormParams.retrieveMinScore"
-            :precision="1"
+            :precision="2"
+            :step="0.05"
             :min="0"
             :max="1"
             class="flex-grow"
@@ -117,17 +136,18 @@
         </n-form-item>
         <n-form-item :label="t('knowledgeBase.queryLlmTemperature')" path="queryLlmTemperature">
           <n-input-number
-            :placeholder="t('knowledgeBase.queryLlmTemperature')"
             v-model:value="editFormParams.queryLlmTemperature"
             :precision="1"
+            :step="0.1"
             :min="0"
-            :max="1"
+            :max="2"
             class="flex-grow"
           />
         </n-form-item>
         <n-form-item :label="t('knowledgeBase.querySystemMessage')" path="querySystemMessage">
           <n-input
             type="textarea"
+            :autosize="{ minRows: 2, maxRows: 4 }"
             :placeholder="t('knowledgeBase.querySystemMessage')"
             v-model:value="editFormParams.querySystemMessage"
           />
@@ -135,10 +155,10 @@
       </n-form>
       <template #action>
         <n-space>
-          <n-button @click="() => (showEditModal = false)">{{ t('common.cancel') }}</n-button>
-          <n-button type="info" :loading="formBtnLoading" @click="confirmForm">{{
-            t('common.confirm')
-          }}</n-button>
+          <n-button @click="showEditModal = false">{{ t('common.cancel') }}</n-button>
+          <n-button type="primary" :loading="formBtnLoading" @click="confirmForm">
+            {{ t('common.confirm') }}
+          </n-button>
         </n-space>
       </template>
     </n-modal>
@@ -148,49 +168,51 @@
 <script lang="ts" setup>
   import { h, onMounted, reactive, ref } from 'vue'
   import { useRouter } from 'vue-router'
+  import { PlusOutlined } from '@vicons/antd'
   import { BasicTable, TableAction } from '@/components/Table'
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
   import api from '@/api/knowledgeBase'
-  import aiModelApi from '@/api/aiModel'
+  import csBotApi from '@/api/csBot'
   import { getColumns, KbInfoData } from './columns'
-  import { type FormRules } from 'naive-ui'
-  import { useDialog } from 'naive-ui'
+  import { type FormRules, useDialog } from 'naive-ui'
   import { t } from '@/locales'
+  import { getKbBizCategoryOptions } from '@/utils/csConstants'
 
   const columns = getColumns()
+  const bizCategoryOpts = getKbBizCategoryOptions()
 
   interface SelectOpt {
     label: string
     value: number
   }
+
   const showEditModal = ref(false)
   const formBtnLoading = ref(false)
-  const editFormParams = reactive({
+  const defaultFormState = () => ({
+    id: 0,
     uuid: '',
     title: '',
     remark: '',
-    isPublic: false,
-    isStrict: false,
-    ingestMaxOverlapSize: 0,
+    bizCategory: 'FAQ',
+    isPublic: true,
+    isStrict: true,
+    ingestMaxOverlapSize: 64,
     ingestSplitStrategy: 'recursive',
-    ingestMaxSegmentSize: 1000,
+    ingestMaxSegmentSize: 800,
     ingestCustomSeparator: '',
-    ingestModelId: 0,
-    ingestTokenEstimator: '',
-    retrieveMaxResults: 0,
-    retrieveMinScore: 0.0,
-    queryLlmTemperature: 0.0,
+    ingestModelId: 0 as number | null,
+    ingestTokenEstimator: 'openai',
+    retrieveMaxResults: 5,
+    retrieveMinScore: 0.55,
+    queryLlmTemperature: 0.2,
     querySystemMessage: '',
   })
+
+  const editFormParams = reactive(defaultFormState())
+
   const publicOpts = [
-    {
-      label: t('common.yes'),
-      value: 1,
-    },
-    {
-      label: t('common.no'),
-      value: 0,
-    },
+    { label: t('common.yes'), value: true },
+    { label: t('common.no'), value: false },
   ]
   const tokenEstimatorOpts = [
     { label: 'OpenAI', value: 'openai' },
@@ -212,13 +234,20 @@
   const dialog = useDialog()
   const router = useRouter()
   const formRef: any = ref(null)
-  const newRecordRules: FormRules = {
+
+  const formRules: FormRules = {
     title: {
       required: true,
       trigger: ['blur', 'input'],
-      message: () => t('common.title'),
+      message: () => t('knowledgeBase.titlePlaceholder'),
+    },
+    bizCategory: {
+      required: true,
+      trigger: ['change'],
+      message: () => t('knowledgeBase.bizCategoryPlaceholder'),
     },
   }
+
   const schemas: FormSchema[] = [
     {
       field: 'title',
@@ -226,6 +255,16 @@
       label: t('common.title'),
       componentProps: {
         placeholder: t('knowledgeBase.titlePlaceholder'),
+      },
+    },
+    {
+      field: 'bizCategory',
+      component: 'NSelect',
+      label: t('knowledgeBase.bizCategory'),
+      componentProps: {
+        placeholder: t('knowledgeBase.bizCategoryPlaceholder'),
+        options: bizCategoryOpts,
+        clearable: true,
       },
     },
     {
@@ -242,24 +281,6 @@
       label: t('common.isPublic'),
       componentProps: {
         options: publicOpts,
-      },
-    },
-    {
-      field: 'createDate',
-      component: 'NDatePicker',
-      label: t('common.createTime'),
-      componentProps: {
-        type: 'datetimerange',
-        'value-format': 'yyyy.MM.dd HH:mm:ss',
-        clearable: true,
-      },
-    },
-    {
-      field: 'updateTime',
-      component: 'NDatePicker',
-      label: t('common.updateTime'),
-      componentProps: {
-        type: 'datetimerange',
         clearable: true,
       },
     },
@@ -267,31 +288,35 @@
 
   const actionRef = ref()
   const actionColumn = reactive({
-    width: 220,
+    width: 260,
     title: t('common.action'),
     key: 'action',
     fixed: 'right',
-    render(record) {
+    render(record: KbInfoData) {
       return h(TableAction as any, {
         style: 'button',
         actions: [
           {
+            label: t('knowledgeBase.manageDocs'),
+            type: 'primary',
+            onClick: handleDocuments.bind(null, record),
+          },
+          {
             label: t('common.edit'),
             onClick: handleEdit.bind(null, record),
           },
-          {
-            label: t('route.knowledgeBaseDocuments'),
-            onClick: handleDocuments.bind(null, record),
-          },
         ],
         dropDownActions: [
-          {
-            label: t('common.delete'),
-            key: 'delete',
-          },
+          { label: t('knowledgeBase.reindexEmbedding'), key: 'rebuild-embedding' },
+          { label: t('knowledgeBase.reindexGraph'), key: 'rebuild-graph' },
+          { label: t('common.delete'), key: 'delete' },
         ],
-        select: (key) => {
-          if (key === 'delete') {
+        select: (key: string) => {
+          if (key === 'rebuild-embedding') {
+            handleRebuild(record, 'embedding')
+          } else if (key === 'rebuild-graph') {
+            handleRebuild(record, 'graphical')
+          } else if (key === 'delete') {
             dialog.warning({
               title: t('common.tip'),
               content: `${t('common.deleteConfirmPrefix')} ${record.title} ${t(
@@ -299,12 +324,7 @@
               )}`,
               positiveText: t('common.positiveText'),
               negativeText: t('common.negativeText'),
-              onPositiveClick: () => {
-                handleDelete(record)
-              },
-              onNegativeClick: () => {
-                // 取消删除
-              },
+              onPositiveClick: () => handleDelete(record),
             })
           }
         },
@@ -313,8 +333,8 @@
   })
 
   const [register, { getFieldsValue }] = useForm({
-    gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
-    labelWidth: 120,
+    gridProps: { cols: '1 s:1 m:2 l:4 xl:4 2xl:4' },
+    labelWidth: 110,
     schemas,
   })
 
@@ -323,48 +343,79 @@
     return resp.data
   }
 
-  function onCheckedRow(_rowKeys) {
-    // 选中行回调
-  }
-
   function reloadTable() {
-    actionRef.value.reload()
+    actionRef.value?.reload()
   }
 
-  function confirmForm(e) {
-    e.preventDefault()
-    formBtnLoading.value = true
-    formRef.value.validate(async (errors) => {
-      if (!errors) {
-        await api.edit({ ...editFormParams, isPublic: editFormParams.isPublic })
-        window['$message'].success(t('common.editSuccess'))
-        setTimeout(() => {
-          showEditModal.value = false
-          reloadTable()
-        })
-      } else {
-        window['$message'].error(t('common.fillCompleteInfo'))
-      }
-      formBtnLoading.value = false
-    })
+  function handleCreate() {
+    Object.assign(editFormParams, defaultFormState())
+    if (aiModelOpts.value.length > 0) {
+      editFormParams.ingestModelId = aiModelOpts.value[0].value
+    }
+    showEditModal.value = true
   }
 
   function handleEdit(record: Recordable) {
+    Object.assign(editFormParams, defaultFormState(), record, {
+      bizCategory: record.bizCategory || 'FAQ',
+      ingestModelId:
+        record.ingestModelId && Number(record.ingestModelId) > 0
+          ? Number(record.ingestModelId)
+          : aiModelOpts.value[0]?.value || 0,
+    })
     showEditModal.value = true
-    Object.assign(editFormParams, record)
   }
 
-  function handleDocuments(record: Recordable) {
-    router.push({
-      name: 'KnowledgeBaseDocuments',
-      query: { kbUuid: record.uuid, title: record.title },
+  function confirmForm(e: MouseEvent) {
+    e.preventDefault()
+    formRef.value.validate(async (errors: any) => {
+      if (errors) {
+        window['$message'].error(t('common.fillCompleteInfo'))
+        return
+      }
+      formBtnLoading.value = true
+      try {
+        const payload: Record<string, any> = {
+          ...editFormParams,
+          id: editFormParams.id > 0 ? editFormParams.id : undefined,
+          uuid: editFormParams.uuid || undefined,
+          ingestModelId: editFormParams.ingestModelId || aiModelOpts.value[0]?.value || 0,
+        }
+        const resp = await api.saveOrUpdate(payload)
+        if (resp.success) {
+          window['$message'].success(
+            editFormParams.uuid ? t('common.editSuccess') : t('common.createSuccess')
+          )
+          showEditModal.value = false
+          reloadTable()
+        }
+      } finally {
+        formBtnLoading.value = false
+      }
     })
   }
 
-  async function handleDelete(record: Recordable) {
-    await api.deleteOne(record.uuid)
-    window['$message'].info(t('common.deleteSuccess'))
-    reloadTable()
+  function handleDocuments(record: KbInfoData) {
+    router.push({
+      name: 'KnowledgeBaseDetail',
+      params: { kbUuid: record.uuid },
+      query: { title: record.title },
+    })
+  }
+
+  async function handleRebuild(record: KbInfoData, indexType: 'embedding' | 'graphical') {
+    const resp = await api.rebuild(record.uuid, indexType)
+    if (resp.success) {
+      window['$message'].success(`${record.title}: ${t('knowledgeBase.reindexSubmitted')}`)
+    }
+  }
+
+  async function handleDelete(record: KbInfoData) {
+    const resp = await api.deleteOne(record.uuid)
+    if (resp.success) {
+      window['$message'].info(t('common.deleteSuccess'))
+      reloadTable()
+    }
   }
 
   function handleSubmit(_values: Recordable) {
@@ -372,23 +423,20 @@
   }
 
   function handleReset(_values: Recordable) {
-    // 重置回调
+    setTimeout(() => reloadTable())
   }
 
   onMounted(async () => {
-    if (aiModelOpts.value.length > 0) {
-      return
-    }
-    const { data: resp } = await aiModelApi.search(
-      { isEnable: true, type: 'text' },
-      { current: 1, size: 100 }
-    )
-    if (resp && resp.records) {
-      resp.records.forEach((item) => {
-        aiModelOpts.value.push({ label: item.name, value: item.id })
-      })
+    try {
+      const resp = await csBotApi.listSelectableModels('chat', true)
+      if (resp.success && Array.isArray(resp.data)) {
+        aiModelOpts.value = resp.data.map((item: any) => ({
+          label: `${item.title || item.name} (${item.platform})`,
+          value: item.id,
+        }))
+      }
+    } catch {
+      // ignore
     }
   })
 </script>
-
-<style lang="less" scoped></style>

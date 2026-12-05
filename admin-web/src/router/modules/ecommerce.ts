@@ -2,6 +2,7 @@ import { RouteRecordRaw } from 'vue-router'
 import { Layout } from '@/router/constant'
 import { StorefrontOutline } from '@vicons/ionicons5'
 import { renderIconWithProps } from '@/utils/index'
+import { RoleEnum } from '@/enums/roleEnum'
 
 const routes: Array<RouteRecordRaw> = [
   {
@@ -13,6 +14,7 @@ const routes: Array<RouteRecordRaw> = [
       title: 'route.ecommerceManagement',
       icon: renderIconWithProps(StorefrontOutline, { size: 20 }),
       sort: 2,
+      roles: [RoleEnum.ADMIN, RoleEnum.OPERATOR],
     },
     children: [
       {

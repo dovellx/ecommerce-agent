@@ -585,7 +585,7 @@ public class KbDocumentService extends ServiceImpl<KbDocumentMapper, KbDocument>
         if (null == user) {
             throw new BaseException(A_USER_NOT_EXIST);
         }
-        if (Boolean.TRUE.equals(user.getIsAdmin())) {
+        if (user.canManageOperations()) {
             return true;
         }
         return baseMapper.checkWritePrivilege(uuid, user.getId()) > 0;
@@ -615,7 +615,7 @@ public class KbDocumentService extends ServiceImpl<KbDocumentMapper, KbDocument>
         if (null == user) {
             throw new BaseException(A_USER_NOT_EXIST);
         }
-        if (Boolean.TRUE.equals(user.getIsAdmin())) {
+        if (user.canManageOperations()) {
             return true;
         }
         return baseMapper.checkWritePrivilegeByKb(kbUuid, user.getId()) > 0;
@@ -646,7 +646,7 @@ public class KbDocumentService extends ServiceImpl<KbDocumentMapper, KbDocument>
         if (null == user) {
             throw new BaseException(A_USER_NOT_EXIST);
         }
-        if (Boolean.TRUE.equals(user.getIsAdmin())) {
+        if (user.canManageOperations()) {
             return true;
         }
         return baseMapper.checkWritePrivilegeById(id, user.getId()) > 0;
@@ -667,7 +667,7 @@ public class KbDocumentService extends ServiceImpl<KbDocumentMapper, KbDocument>
         if (null == user) {
             throw new BaseException(A_USER_NOT_EXIST);
         }
-        if (Boolean.TRUE.equals(user.getIsAdmin())) {
+        if (user.canManageOperations()) {
             return;
         }
         if (baseMapper.checkReadPrivilege(uuid, user.getId()) == 0) {

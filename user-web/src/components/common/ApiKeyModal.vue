@@ -11,7 +11,6 @@ interface Props {
   type: string
   uuid: string
   title: string
-  wfInputDefs?: Workflow.NodeIODefinition[]
 }
 interface Emit {
   (ev: 'update:show', value: boolean): void
@@ -33,8 +32,6 @@ const rawKey = ref('')
 const showingRaw = ref(false)
 const justGenerated = ref(false)
 const canManage = ref(false)
-
-const isUserLevelKeyType = computed(() => ['mcp'].includes(props.type))
 
 const isLoggedIn = computed(() => !!authStore.token)
 
@@ -58,11 +55,7 @@ async function fetchKeyInfo() {
     return
   loading.value = true
   try {
-    let data
-    if (isUserLevelKeyType.value)
-      data = (await api.extApiKeyUserInfo(props.type)).data
-    else
-      data = (await api.extApiKeyInfo(props.type, props.uuid)).data
+    const data = (await api.extApiKeyInfo(props.type, props.uuid)).data
     maskedKey.value = data?.maskedKey ?? ''
     canManage.value = data?.canManage ?? false
     rawKey.value = ''
@@ -80,11 +73,7 @@ async function fetchKeyInfo() {
 async function handleGenerate() {
   loading.value = true
   try {
-    let data
-    if (isUserLevelKeyType.value)
-      data = (await api.extApiKeyUserGenerate(props.type)).data
-    else
-      data = (await api.extApiKeyGenerate(props.type, props.uuid)).data
+    const data = (await api.extApiKeyGenerate(props.type, props.uuid)).data
     maskedKey.value = data.maskedKey
     rawKey.value = data.rawKey
     justGenerated.value = true
@@ -104,11 +93,7 @@ async function handleReveal() {
   }
   loading.value = true
   try {
-    let data
-    if (isUserLevelKeyType.value)
-      data = (await api.extApiKeyUserReveal(props.type)).data
-    else
-      data = (await api.extApiKeyReveal(props.type, props.uuid)).data
+    const data = (await api.extApiKeyReveal(props.type, props.uuid)).data
     rawKey.value = data.rawKey
     showingRaw.value = true
   } catch {
@@ -177,7 +162,7 @@ async function handleCopy() {
       </template>
 
       <!-- API Documentation (always visible) -->
-      <ApiDocPanel :type="props.type" :uuid="props.uuid" :wf-input-defs="props.wfInputDefs" />
+      <ApiDocPanel :type="props.type" :uuid="props.uuid" />
     </NSpace>
   </NModal>
 </template>
