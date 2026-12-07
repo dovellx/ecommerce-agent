@@ -6,11 +6,17 @@ import { useAsyncRoute } from '@/store/modules/asyncRoute'
 import { ACCESS_TOKEN } from '@/store/mutation-types'
 import { storage } from '@/utils/Storage'
 import { PageEnum } from '@/enums/pageEnum'
+import { RoleEnum } from '@/enums/roleEnum'
 import { ErrorPageRoute } from '@/router/base'
 
 const LOGIN_PATH = PageEnum.BASE_LOGIN
+const AGENT_HOME_PATH = '/agent/workbench'
 
 const whitePathList = [LOGIN_PATH] // no redirect whitelist
+
+function resolveDefaultHome(role: string): string {
+  return role === RoleEnum.AGENT ? AGENT_HOME_PATH : PageEnum.BASE_HOME
+}
 
 export function createRouterGuards(router: Router) {
   const userStore = useUser()
@@ -19,7 +25,7 @@ export function createRouterGuards(router: Router) {
     const Loading = window['$loading'] || null
     Loading && Loading.start()
     if (from.path === LOGIN_PATH && to.name === 'errorPage') {
-      next(PageEnum.BASE_HOME)
+      next(resolveDefaultHome(userStore.getRole))
       return
     }
 
@@ -53,6 +59,13 @@ export function createRouterGuards(router: Router) {
     }
 
     if (asyncRouteStore.getIsDynamicRouteAdded) {
+      if (
+        userStore.getRole === RoleEnum.AGENT &&
+        (to.path === '/' || to.path.startsWith('/dashboard'))
+      ) {
+        next({ path: AGENT_HOME_PATH, replace: true })
+        return
+      }
       next()
       return
     }
@@ -71,8 +84,13 @@ export function createRouterGuards(router: Router) {
       router.addRoute(ErrorPageRoute as unknown as RouteRecordRaw)
     }
 
-    const redirectPath = (from.query.redirect || to.path) as string
-    const redirect = decodeURIComponent(redirectPath)
+    const rawRedirectPath = (from.query.redirect || to.path) as string
+    const decodedRedirect = decodeURIComponent(rawRedirectPath)
+    const redirect =
+      userStore.getRole === RoleEnum.AGENT &&
+      (decodedRedirect === '/' || decodedRedirect.startsWith('/dashboard'))
+        ? AGENT_HOME_PATH
+        : decodedRedirect
     const nextData = to.path === redirect ? { ...to, replace: true } : { path: redirect }
     asyncRouteStore.setDynamicRouteAdded(true)
     next(nextData)

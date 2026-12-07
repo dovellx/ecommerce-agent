@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>外部电商商城嵌入客服浮窗演示 (embed.js)</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+    .container { max-width: 880px; margin: 40px auto; padding: 24px; background: #fff; border-radius: 16px; box-shadow: 0 4px 20px rgba(15,23,42,.06); }
+    h1 { margin-top: 0; font-size: 22px; }
+    .desc { color: #475569; font-size: 14px; line-height: 1.6; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    button { padding: 10px 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-size: 13px; font-weight: 500; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 10px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>外部电商网站嵌入客服浮窗演示（<code>embed.js</code> + <code>postMessage</code>）</h1>
+    <p class="desc">
+      本页面模拟第三方独立电商商城，通过单行 <code>&lt;script src="/embed.js"&gt;</code> 挂载右下角客服浮窗，
+      并演示通过 <code>window.AgyCsWidget.setContext(...)</code> 与 <code>sendPrompt(...)</code> 动态注入外部 <code>buyerId</code>、<code>productUuid</code>、<code>orderNo</code>。
+    </p>
+    <div class="actions">
+      <button class="primary" onclick="window.AgyCsWidget.open()">打开客服浮窗</button>
+      <button onclick="window.AgyCsWidget.setContext({ buyerId: 'BUYER_1001', orderNo: 'ORD202612030002' }); window.AgyCsWidget.sendPrompt('帮我查一下当前订单的物流进度', { orderNo: 'ORD202612030002' })">
+        注入 BUYER_1001 + 订单查物流
+      </button>
+      <button onclick="window.AgyCsWidget.setContext({ buyerId: 'BUYER_1004', orderNo: 'ORD202612020011' }); window.AgyCsWidget.sendPrompt('我的 VIP 订单耳机收到破损了，想退货退款', { orderNo: 'ORD202612020011' })">
+        注入 VIP 买家 BUYER_1004 + 高额售后
+      </button>
+      <button onclick="window.AgyCsWidget.close()">收起浮窗</button>
+    </div>
+    <h3>接入代码示例</h3>
+    <pre>&lt;script src="/embed.js"
+  data-buyer-id="BUYER_1001"
+  data-order-no="ORD202612030002"
+  data-title="小智电商客服"
+  data-theme-color="#2563eb"
+  data-position="bottom-right"&gt;&lt;/script&gt;</pre>
+  </div>
+
+  <script
+    src="/embed.js"
+    data-buyer-id="BUYER_1001"
+    data-title="小智电商客服"
+    data-theme-color="#2563eb"
+    data-position="bottom-right"
+  ></script>
+</body>
+</html>

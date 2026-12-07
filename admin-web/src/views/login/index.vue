@@ -84,6 +84,7 @@
   import { t } from '@/locales'
   import { PersonOutline, LockClosedOutline } from '@vicons/ionicons5'
   import { PageEnum } from '@/enums/pageEnum'
+  import { RoleEnum } from '@/enums/roleEnum'
   import { websiteConfig } from '@/config/website.config'
   interface FormState {
     email: string
@@ -140,10 +141,11 @@
           const { success, message: msg, data } = await userStore.login(params)
           message.destroyAll()
           if (success) {
-            const toPath = decodeURIComponent((route.query?.redirect || '/') as string)
+            const defaultHome = userStore.getRole === RoleEnum.AGENT ? '/agent/workbench' : '/'
+            const toPath = decodeURIComponent((route.query?.redirect || defaultHome) as string)
             message.success(t('login.loginSuccess'))
             if (route.name === LOGIN_NAME) {
-              router.replace('/')
+              router.replace(defaultHome)
             } else router.replace(toPath)
           } else if (data?.captchaId) {
             // 显示验证码

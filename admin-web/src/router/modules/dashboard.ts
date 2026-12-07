@@ -2,6 +2,7 @@ import { RouteRecordRaw } from 'vue-router'
 import { Layout } from '@/router/constant'
 import { DashboardOutlined } from '@vicons/antd'
 import { renderIcon } from '@/utils/index'
+import { RoleEnum } from '@/enums/roleEnum'
 
 const routeName = 'dashboard'
 
@@ -25,6 +26,7 @@ const routes: Array<RouteRecordRaw> = [
       title: 'route.dashboard',
       icon: renderIcon(DashboardOutlined),
       sort: 0,
+      roles: [RoleEnum.ADMIN, RoleEnum.OPERATOR],
     },
     children: [
       {
@@ -33,6 +35,7 @@ const routes: Array<RouteRecordRaw> = [
         meta: {
           title: 'route.console',
           affix: true,
+          roles: [RoleEnum.ADMIN, RoleEnum.OPERATOR],
         },
         component: () => import('@/views/dashboard/console/console.vue'),
       },

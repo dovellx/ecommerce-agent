@@ -39,6 +39,10 @@ public class CsSessionService extends ServiceImpl<CsSessionMapper, CsSession> {
     @Resource
     private CsMessageService csMessageService;
 
+    @org.springframework.context.annotation.Lazy
+    @Resource
+    private CsHandoffQueueService csHandoffQueueService;
+
     @Transactional(rollbackFor = Exception.class)
     public CsSessionResp createSessionForCurrentVisitor(CsSessionCreateReq req) {
         CsVisitorPrincipal visitor = CsVisitorContext.requireCurrentVisitor();
@@ -108,9 +112,13 @@ public class CsSessionService extends ServiceImpl<CsSessionMapper, CsSession> {
     public CsSessionResp closeMySession(String sessionUuid) {
         CsSession session = requireOwnedSession(sessionUuid);
         if (!CsSessionStatusEnum.CLOSED.getValue().equals(session.getStatus())) {
-            session.setStatus(CsSessionStatusEnum.CLOSED.getValue());
-            session.setClosedAt(LocalDateTime.now());
-            this.updateById(session);
+            if (csHandoffQueueService != null) {
+                csHandoffQueueService.closeSession(session, "CUSTOMER", null);
+            } else {
+                session.setStatus(CsSessionStatusEnum.CLOSED.getValue());
+                session.setClosedAt(LocalDateTime.now());
+                this.updateById(session);
+            }
         }
         CsBot bot = csBotService.findByUuid(session.getBotUuid());
         return toResp(session, bot != null ? bot.getName() : "");

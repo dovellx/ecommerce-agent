@@ -36,6 +36,8 @@ public class CsVisitorAuthFilter extends OncePerRequestFilter {
 
     public static final String CS_API_PREFIX = "/cs/api/";
     public static final String CS_AUTH_PREFIX = "/cs/api/auth/";
+    public static final String CS_PUBLIC_FILES_PREFIX = "/cs/api/files/public/";
+    public static final String CS_WS_CUSTOMER_PATH = "/ws/customer";
     public static final String VISITOR_TOKEN_HEADER = "X-Visitor-Token";
 
     @Resource
@@ -47,12 +49,15 @@ public class CsVisitorAuthFilter extends OncePerRequestFilter {
         String requestUri = request.getRequestURI();
         String path = requestUri.substring(request.getContextPath().length());
 
-        if (!path.startsWith(CS_API_PREFIX)) {
+        boolean isCustomerWs = CS_WS_CUSTOMER_PATH.equals(path);
+        if (!path.startsWith(CS_API_PREFIX) && !isCustomerWs) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        if (HttpMethod.OPTIONS.matches(request.getMethod()) || path.startsWith(CS_AUTH_PREFIX)) {
+        if (HttpMethod.OPTIONS.matches(request.getMethod())
+                || path.startsWith(CS_AUTH_PREFIX)
+                || (HttpMethod.GET.matches(request.getMethod()) && path.startsWith(CS_PUBLIC_FILES_PREFIX))) {
             ThreadContext.setCsApiRequest(true);
             try {
                 filterChain.doFilter(request, response);
@@ -63,7 +68,7 @@ public class CsVisitorAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        String token = extractVisitorToken(request);
+        String token = extractVisitorToken(request, isCustomerWs);
         if (StringUtils.isBlank(token)) {
             log.warn("CS Visitor API missing visitor token, uri:{}", requestUri);
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -88,21 +93,31 @@ public class CsVisitorAuthFilter extends OncePerRequestFilter {
     }
 
     static String extractVisitorToken(HttpServletRequest request) {
+        return extractVisitorToken(request, false);
+    }
+
+    static String extractVisitorToken(HttpServletRequest request, boolean allowQueryParam) {
         String headerToken = request.getHeader(VISITOR_TOKEN_HEADER);
         if (StringUtils.isNotBlank(headerToken)) {
             return headerToken.trim();
         }
         String auth = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (StringUtils.isBlank(auth)) {
-            return null;
+        if (StringUtils.isNotBlank(auth)) {
+            String trimmed = auth.trim();
+            if (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                return trimmed.substring(7).trim();
+            }
+            if (trimmed.regionMatches(true, 0, "Visitor ", 0, 8)) {
+                return trimmed.substring(8).trim();
+            }
+            return trimmed;
         }
-        String trimmed = auth.trim();
-        if (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            return trimmed.substring(7).trim();
+        if (allowQueryParam) {
+            String queryToken = request.getParameter("token");
+            if (StringUtils.isNotBlank(queryToken)) {
+                return queryToken.trim();
+            }
         }
-        if (trimmed.regionMatches(true, 0, "Visitor ", 0, 8)) {
-            return trimmed.substring(8).trim();
-        }
-        return trimmed;
+        return null;
     }
 }

@@ -1,6 +1,5 @@
 import type { AxiosProgressEvent, AxiosResponse, GenericAbortSignal } from 'axios'
-import request from './axios'
-import { useAuthStore } from '@/store'
+import request, { VISITOR_TOKEN_STORAGE_KEY } from './axios'
 
 export interface HttpOption {
   url: string
@@ -24,13 +23,11 @@ function http<T = any>(
   { url, data, method, headers, onDownloadProgress, signal, beforeRequest, afterRequest }: HttpOption,
 ) {
   const successHandler = (res: AxiosResponse<Response<T>>) => {
-    const authStore = useAuthStore()
-
     if (res.data.success || typeof res.data === 'string')
       return res.data
 
     if (res.status === 401) {
-      authStore.removeToken()
+      window.localStorage.removeItem(VISITOR_TOKEN_STORAGE_KEY)
       window.location.reload()
     }
 

@@ -6,13 +6,13 @@ import { connect } from 'extendable-media-recorder-wav-encoder'
 import { format } from 'date-fns'
 import { SvgIcon } from '@/components/common'
 import AudioWaveIcon from '@/icons/AudioWave.vue'
-import api from '@/api'
+import csApi from '@/api/cs'
 import { t } from '@/locales'
 
 const emit = defineEmits<Emit>()
 interface Emit {
   (e: 'recorded', audioUrl: string, audioBlob: Blob, audioDuration: number): void
-  (e: 'submitted', uuid: string, url: string, audioDuration: number): void
+  (e: 'submitted', uuid: string, url: string, audioDuration: number, transcript?: string): void
   (e: 'exit'): void
 }
 
@@ -99,9 +99,9 @@ async function submit() {
   try {
     submitting.value = true
     const file = new File([new Blob(audioChunks.value, { type: mediaType })], `record_${format(new Date(), 'yyyyMMddHHmmss')}.wav`, { type: mediaType, lastModified: Date.now() })
-    const resp = await api.fileUpload<FileUploaded>(file)
+    const resp = await csApi.uploadAudio(file)
     if (resp.success)
-      emit('submitted', resp.data.uuid, resp.data.url, recordingDuration.value / 1000)
+      emit('submitted', resp.data.uuid, resp.data.url, recordingDuration.value / 1000, resp.data.transcript)
     else
       ms.error(t('audio.uploadAudioFailed'))
   } catch (error) {

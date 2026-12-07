@@ -167,4 +167,19 @@ public class RedisKeyConstant {
      * 写操作二次确认幂等互斥锁（Key: cs:action:confirm:lock:{actionToken}）
      */
     public static final String CS_ACTION_CONFIRM_LOCK = "cs:action:confirm:lock:{0}";
+
+    /**
+     * 人工坐席在线状态与心跳缓存（Key: cs:agent:status:{userId}）
+     */
+    public static final String CS_AGENT_STATUS = "cs:agent:status:{0}";
+
+    /**
+     * 技能组转人工排队队列（Redis SortedSet，Key: cs:queue:{skillGroup}，member=sessionUuid）
+     */
+    public static final String CS_QUEUE = "cs:queue:{0}";
+
+    /**
+     * WebSocket 跨实例 Redis Pub/Sub 广播频道
+     */
+    public static final String CS_WS_BROADCAST = "cs:ws:broadcast";
 }

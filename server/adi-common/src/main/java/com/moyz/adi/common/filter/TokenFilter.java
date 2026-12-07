@@ -51,7 +51,8 @@ public class TokenFilter extends OncePerRequestFilter {
             "/my-image/",
             "/my-thumbnail/",
             "/image/",
-            "/file/"
+            "/file/",
+            "/ws/"
     };
 
     @Resource

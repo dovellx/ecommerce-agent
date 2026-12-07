@@ -1,48 +1,37 @@
 import type { App } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { setupPageGuard } from './permission'
-import { ChatLayout } from '@/views/chat/layout'
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Root',
-    redirect: '/chat/default',
+    redirect: '/cs',
   },
   {
-    path: '/chat',
-    name: 'Chat',
-    component: ChatLayout,
-    children: [
-      {
-        path: ':uuid',
-        name: 'ChatDetail',
-        component: () => import('@/views/chat/index.vue'),
-      },
-    ],
+    path: '/cs',
+    name: 'CustomerService',
+    component: () => import('@/views/cs/index.vue'),
   },
   {
-    path: '/active',
-    name: 'Active',
-    component: () => import('@/views/user/Active.vue'),
+    path: '/widget',
+    name: 'CustomerServiceWidget',
+    component: () => import('@/views/widget/index.vue'),
   },
   {
     path: '/404',
     name: '404',
     component: () => import('@/views/exception/404/index.vue'),
   },
-
   {
     path: '/500',
     name: '500',
     component: () => import('@/views/exception/500/index.vue'),
   },
-
   {
     path: '/:pathMatch(.*)*',
     name: 'notFound',
-    redirect: '/404',
+    redirect: '/cs',
   },
 ]
 
@@ -51,8 +40,6 @@ export const router = createRouter({
   routes,
   scrollBehavior: () => ({ left: 0, top: 0 }),
 })
-
-setupPageGuard(router)
 
 export async function setupRouter(app: App) {
   app.use(router)

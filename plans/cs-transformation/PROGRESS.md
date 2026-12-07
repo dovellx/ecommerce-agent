@@ -12,7 +12,7 @@
 | **Phase 1** | 电商模拟域与客服数据地基 | `DONE` | `main` | 2026-12-04 | mvn PASS (266/266) / admin-web PASS / DB Seed & E2E PASS |
 | **Phase 2** | AI 电商客服核心引擎 | `DONE` | `main` | 2026-12-04 | mvn PASS (293/293) / DB Migration 024 & pg_trgm PASS |
 | **Phase 3** | 管理端能力收拢与配置化 | `DONE` | `main` | 2026-12-05 | mvn PASS (301/301) / admin-web PASS / user-web PASS / E2E & UI PASS |
-| **Phase 4** | 人机协同、坐席工作台与全新买家端 | `TODO` | - | - | - |
+| **Phase 4** | 人机协同、坐席工作台与全新买家端 | `DONE` | `main` | 2026-12-07 | mvn PASS (313/313) / user-web PASS / admin-web PASS |
 | **Phase 5** | 工单闭环、运营监控与知识飞轮 | `TODO` | - | - | - |
 
 状态约定：`TODO` / `IN_PROGRESS` / `DONE`
@@ -62,6 +62,9 @@
     - `GET /cs/api/sessions/{sessionUuid}/messages`、`POST /cs/api/sessions/{sessionUuid}/messages`（Phase 2 已升级接入 4 层 AI 混合编排引擎，返回 `CsChatTurnResp`，支持可选 `images`/`contextProductUuid`/`contextOrderNo`/`triggerAi`）、`POST /cs/api/sessions/{sessionUuid}/messages/{messageUuid}/feedback`
     - `POST /cs/api/actions/confirm`（Phase 2 新增：确定性幂等写操作确认执行接口，支持 `decision: CONFIRM | CANCEL`，强制校验 `customerId + buyerId` 归属）
     - `GET /cs/api/ec/products`、`GET /cs/api/ec/products/{productUuid}`、`GET /cs/api/ec/orders`、`GET /cs/api/ec/orders/{orderNo}`、`GET /cs/api/ec/orders/{orderNo}/logistics`、`GET /cs/api/ec/after-sales`（订单/物流/售后强制取 `CsVisitorContext.requireBoundBuyerId()`）
+  - **Phase 4 新增 C 端实时协同与附件端点**：
+    - `POST /cs/api/sessions/{sessionUuid}/handoff`（请求转人工排队或自动路由）、`POST /cs/api/sessions/{sessionUuid}/handoff/cancel`（买家取消排队返回 AI）、`GET /cs/api/sessions/{sessionUuid}/queue`（查询当前排队位次与在线坐席状态）
+    - `POST /cs/api/files/image/upload`（买家破损图/面单上传）、`POST /cs/api/files/upload`（买家语音/附件上传，若已配 ASR 自动附带 `transcript`）、`GET /cs/api/files/public/{uuidWithExt}`（32 位不可猜测 UUIDv7 附件只读访问，供买家端、跨域浮窗与坐席端统一展示）
 - B 端管理与运营接口：`/admin/**`、`/admin/cs/**`、`/admin/ec/**`（`adi-admin`）
   - **Phase 1 已落地 B 端模拟电商端点**（全部标注 `@RequireRoles({ADMIN, OPERATOR})`）：
     - 商品：`POST /admin/ec/products/search`、`GET /admin/ec/products/{uuid}`、`POST /admin/ec/products/save`、`POST /admin/ec/products/{uuid}/inventory`、`POST /admin/ec/products/del/{uuid}`
@@ -80,6 +83,13 @@
       - 知识图谱：`GET /admin/knowledge-base-graph/list/{kbItemUuid}`
     - 工作流可视化编排与试运行（`AdminWorkflowController`、`AdminWorkflowRuntimeController`）：`POST /admin/workflow/search`、`GET /admin/workflow/info/{uuid}`、`POST /admin/workflow/add`、`POST /admin/workflow/copy/{wfUuid}`、`POST /admin/workflow/update`、`POST /admin/workflow/base-info/update`、`POST /admin/workflow/set-public/{wfUuid}`、`POST /admin/workflow/enable`、`POST /admin/workflow/del/{uuid}`、`POST /admin/workflow/run/{wfUuid}`（SSE）、`GET /admin/workflow/operators`、`GET /admin/workflow/component/list`、`POST /admin/workflow/runtime/resume/{runtimeUuid}`（SSE）、`GET /admin/workflow/runtime/page`、`GET /admin/workflow/runtime/nodes/{runtimeUuid}`、`POST /admin/workflow/runtime/clear`、`POST /admin/workflow/runtime/del/{wfRuntimeUuid}`
     - 运营上传与 MCP 运维：`POST /admin/file/upload`、`POST /admin/file/image/upload`（`@RequireRoles({ADMIN, OPERATOR})`；`/admin/file/search` 与 `/admin/file/del/{uuid}` 维持 `ADMIN` 独占）；`AdminMcpController` 修复 `OPERATOR` 写操作（移除错误的 `adi_mcp.user_id` 权限过滤并透传 `decryptEnv=true`）
+  - **Phase 4 已落地 B 端人工坐席工作台与快捷短语端点**：
+    - 人工坐席工作台（`AdminCsAgentWorkbenchController`，`@RequireRoles({ADMIN, AGENT})`）：
+      - `GET /admin/cs/agent/profile`、`POST /admin/cs/agent/status`（切换 `ONLINE`/`BUSY`/`BREAK`/`OFFLINE` 并在上线时触发自动派单）、`POST /admin/cs/agent/heartbeat`、`GET /admin/cs/agent/online-agents`
+      - `GET /admin/cs/agent/sessions/active`、`GET /admin/cs/agent/sessions/queue`、`GET /admin/cs/agent/sessions/{sessionUuid}/detail`（右栏聚合：买家画像、长期记忆、订单/售后、转接日志、AI 摘要）、`GET /admin/cs/agent/sessions/{sessionUuid}/messages`、`POST /admin/cs/agent/sessions/{sessionUuid}/messages`（同步写入 `RedisChatMemoryStore`）
+      - `POST /admin/cs/agent/sessions/{sessionUuid}/claim`（抢单）、`POST /admin/cs/agent/sessions/{sessionUuid}/transfer`（转坐席/转技能组）、`POST /admin/cs/agent/sessions/{sessionUuid}/release-ai`（释放回 AI）、`POST /admin/cs/agent/sessions/{sessionUuid}/close`（结束并推送 `CARD_CSAT`）
+      - `POST /admin/cs/agent/sessions/{sessionUuid}/copilot/summary`、`POST /admin/cs/agent/sessions/{sessionUuid}/copilot/suggest`、`POST /admin/cs/agent/sessions/{sessionUuid}/ticket-draft`（一键建工单草稿回执）、`POST /admin/cs/agent/upload-image`
+    - 快捷短语库（`AdminCsQuickReplyController`，`@RequireRoles({ADMIN, OPERATOR, AGENT})`）：`GET /admin/cs/quick-replies`、`POST /admin/cs/quick-replies/save`（`GLOBAL` 仅 `ADMIN`/`OPERATOR` 可写，`PERSONAL` 仅本人可写）、`POST /admin/cs/quick-replies/{uuid}/del`、`POST /admin/cs/quick-replies/{uuid}/use`
 - WebSocket 端点：`/ws/customer`（访客/买家）、`/ws/agent`（人工坐席）
 - 所有外部 URL / 路径参数 / WebSocket 标识与对外 DTO：**仅使用 `uuid`（32位无连字符 UUIDv7）或业务编号（`orderNo`/`afterSaleNo`/`spuCode`），严禁暴露数据库自增 `id`**
 
@@ -234,19 +244,36 @@
 - **确认接口请求**：`POST /cs/api/actions/confirm`，Body `{ "actionToken": "...", "decision": "CONFIRM" | "CANCEL" }`
 - **确认接口响应（`CsActionConfirmResp`）**：`{ actionToken, actionType, status: "EXECUTED"|"CANCELLED", idempotentReplay, sessionUuid, orderNo, message, requiresHumanReview, suggestHandoff, suggestTicket, riskReasons, resultData, systemMessage, executedAt }`
 
-5. **`SYSTEM_EVENT`（系统状态/转人工/确认回执卡片）**
+5. **`SYSTEM_EVENT`（系统状态/转人工/确认回执/工单草稿卡片）**
 ```json
 {
   "schemaVersion": "1.0",
   "cardType": "SYSTEM_EVENT",
-  "eventType": "HANDOFF_TRIGGERED | HANDOFF_SUGGESTED | ACTION_CONFIRMED | ACTION_CANCELLED",
+  "eventType": "HANDOFF_TRIGGERED | HANDOFF_SUGGESTED | ACTION_CONFIRMED | ACTION_CANCELLED | SESSION_ASSIGNED | SESSION_TRANSFERRED_TO_QUEUE | SESSION_RELEASED_TO_AI | QUEUE_CANCELLED | TICKET_DRAFT_CREATED",
   "title": "string",
-  "reason": "EXPLICIT_REQUEST | COMPLAINT_ESCALATION | NEGATIVE_SENTIMENT | LOW_CONFIDENCE | CONSECUTIVE_DISLIKES | HIGH_RISK_AFTER_SALE | LOGISTICS_EXCEPTION | ACTION_CONFIRMED | ACTION_CANCELLED",
+  "reason": "EXPLICIT_REQUEST | COMPLAINT_ESCALATION | NEGATIVE_SENTIMENT | LOW_CONFIDENCE | CONSECUTIVE_DISLIKES | HIGH_RISK_AFTER_SALE | LOGISTICS_EXCEPTION | ACTION_CONFIRMED | ACTION_CANCELLED | CUSTOMER_CANCELLED_QUEUE",
   "skillGroup": "GENERAL | PRE_SALE | AFTER_SALE | VIP | ''",
   "handoffSuggested": true,
   "suggestTicket": false,
   "actionToken": "string | null",
   "data": {}
+}
+```
+
+6. **`CARD_CSAT`（会话结束 1~5 星满意度评价卡，Phase 4 冻结）**
+```json
+{
+  "schemaVersion": "1.0",
+  "cardType": "CARD_CSAT",
+  "sessionUuid": "string (UUIDv7 32位)",
+  "title": "本次服务已结束，请为我们的服务打分",
+  "subtitle": "您的 1~5 星评价将帮助我们不断提升电商服务品质",
+  "minScore": 1,
+  "maxScore": 5,
+  "submitted": false,
+  "score": null,
+  "comment": "",
+  "submitEndpoint": "/cs/api/sessions/{sessionUuid}/csat"
 }
 ```
 
@@ -270,12 +297,74 @@
 - 短期会话记忆：`cs:memory:{sessionUuid}`（已落地：`RedisKeyConstant.CS_MEMORY` + `RedisChatMemoryStore`，默认 TTL 24h，可由 `adi.memory.short-term-ttl-hours` 覆盖；Phase 1 已在 `adi-cs` 落地 `CsChatMemoryReplayProvider` 实现 `cs_message` 最近 30 条未命中回放并回填 Redis）
 - 访客会话鉴权：`cs:visitor:token:{visitorToken}`（已落地：`RedisKeyConstant.CS_VISITOR_TOKEN` + `CsVisitorAuthService`，TTL 7d，缓存未命中自动回查 `cs_customer` 并回填，切换绑定 `external_buyer_id` 时同步刷新缓存）
 - 写操作确认令牌：`cs:action:confirm:{actionToken}`（已落地：`RedisKeyConstant.CS_ACTION_CONFIRM` + `CsActionConfirmService`，待确认草稿 TTL 15m，已执行/已取消幂等回执缓存 TTL 24h）及互斥锁 `cs:action:confirm:lock:{actionToken}`（`RedisKeyConstant.CS_ACTION_CONFIRM_LOCK`，TTL 30s）
-- 坐席在线状态与排队队列：`cs:agent:status:{userId}`、`cs:queue:{skillGroup}`
-- WebSocket 跨实例广播：`cs:ws:broadcast`
+- 坐席在线状态与排队队列：
+  - `cs:agent:status:{userId}`（已落地：`RedisKeyConstant.CS_AGENT_STATUS` + `CsAgentProfileService`，JSON 快照含 `agentUuid`/`userUuid`/`displayName`/`workStatus`/`maxConcurrent`/`currentLoad`/`skillGroups`/`updatedAt`，TTL 120s，WS `PING` 与 HTTP 心跳续期，`OFFLINE` 时删除）
+  - `cs:queue:{skillGroup}`（已落地：`RedisKeyConstant.CS_QUEUE` + `CsHandoffQueueService`，Redis SortedSet，member=`sessionUuid`，score=`nowMs - vipBoostMs`，`VIP` -3600s / `GOLD` -1200s / `SILVER` -300s / `NORMAL` 0）
+- WebSocket 跨实例广播：`cs:ws:broadcast`（已落地：`RedisKeyConstant.CS_WS_BROADCAST` + `CsWsRedisBroadcaster` + `RedisMessageListenerContainer`，发布/订阅 `CsWsBroadcastEnvelope { targetType: CUSTOMER|AGENT|ALL_AGENTS, targetUuid, frame }`）
 
-### 2.6 WebSocket 事件协议（Phase 4 定型后补全字段结构）
-- 下行：`AI_STREAM_CHUNK`、`AI_STREAM_DONE`、`MSG_NEW`、`QUEUE_POSITION`、`SESSION_ASSIGNED`、`SESSION_CLOSED`、`COPILOT_SUGGESTION`
-- 上行：`SEND_MSG`、`CONFIRM_ACTION`、`REQUEST_HANDOFF`、`AGENT_STATUS_CHANGE`、`TYPING`
+### 2.6 WebSocket 事件协议（Phase 4 已冻结 v1.0）
+- **连接端点与握手鉴权**：
+  - 买家端：`ws(s)://{host}/ws/customer?token={visitorToken}`（开发环境走 `/api/ws/customer?token=...`），由 `CsVisitorAuthFilter` + `CsWsHandshakeInterceptor` 校验访客令牌（不污染员工 `ThreadContext.currentUser`），失败返回 `401`。
+  - 坐席端：`ws(s)://{host}/ws/agent?token={staffToken}`（开发环境走 `/api/ws/agent?token=...`），由 `TokenFilter`（`TOKEN_IN_PARAMS` 含 `/ws/`）+ `CsWsHandshakeInterceptor` 强校验 `ADMIN`/`AGENT` 角色（未登录 `401`，非坐席角色 `403`）。
+- **统一事件帧外层信封（`CsWsFrame`）**（严禁暴露任何数据库自增 `id`）：
+  ```json
+  {
+    "event": "EVENT_TYPE",
+    "requestId": "string | null",
+    "sessionUuid": "string (UUIDv7 32位) | null",
+    "timestamp": 1733539200000,
+    "data": {}
+  }
+  ```
+- **下行事件（Server -> Client）**：
+  - `CONNECTED`：`{ role: "CUSTOMER"|"AGENT", principalUuid, displayName?, workStatus?, serverTime }`
+  - `PONG`：`{ serverTime }`
+  - `AI_STREAM_CHUNK`：`{ messageUuid, chunk, seq }`
+  - `AI_STREAM_DONE`：`CsChatTurnResp`（`{ customerMessage, replyMessages, sessionUuid, sessionStatus, intentCategory, faqFastHit, handoffSuggested, suggestTicket, handoffReason, skillGroup, confidenceScore, sentimentScore, elapsedMs }`）
+  - `MSG_NEW`：`{ message: CsMessageResp, actionResult?: CsActionConfirmResp }`
+  - `QUEUE_POSITION`：`CsQueueStatusResp`（`{ sessionUuid, status, skillGroup, position, queueLength, estimatedWaitSeconds, assignedAgentUuid, assignedAgentName, onlineAgentCount, suggestTicket, reason }`）
+  - `SESSION_ASSIGNED`：`{ sessionUuid, status: "AGENT_SERVING", agentUuid, agentName, skillGroup, aiSummary, transferType: "AUTO_ROUTE"|"MANUAL_CLAIM"|"AGENT_TRANSFER", transferredOut?, systemMessage }`
+  - `SESSION_RELEASED`：`{ sessionUuid, status: "AI_SERVING", reason, systemMessage }`
+  - `SESSION_CLOSED`：`{ sessionUuid, status: "CLOSED", closedBy: "CUSTOMER"|"AGENT"|"SYSTEM", csatCard: CARD_CSAT, systemMessage }`
+  - `COPILOT_SUGGESTION`：`{ sessionUuid, triggerMessageUuid, summary, suggestions: [{ reply, tag, confidence, refSources }], usedFastModel, generatedAt }`
+  - `QUEUE_UPDATED`（广播全体在线坐席）：`{ skillGroup, sessionUuid, action: "ENQUEUED"|"CLAIMED"|"CANCELLED"|"CLOSED", queueLength }`
+  - `AGENT_STATUS_UPDATED`：`CsAgentProfileResp`
+  - `TYPING`：`{ sessionUuid, senderType: "CUSTOMER"|"AGENT", senderUuid, isTyping }`
+  - `ERROR`：`{ code, message }`
+- **上行事件（Client -> Server）**：
+  - `PING`：`{}`（坐席端同步续期 `cs:agent:status:{userId}` 120s TTL，服务端回 `PONG`）
+  - `SEND_MSG`：`{ sessionUuid?, msgType?: "TEXT"|"IMAGE"|"AUDIO", content, payload?, images?, contextProductUuid?, contextOrderNo? }`
+  - `CONFIRM_ACTION`：`{ actionToken, decision: "CONFIRM"|"CANCEL" }`
+  - `REQUEST_HANDOFF`：`{ sessionUuid?, action?: "REQUEST"|"CANCEL", skillGroup?, reason? }`
+  - `AGENT_STATUS_CHANGE`：`{ workStatus: "ONLINE"|"BUSY"|"BREAK"|"OFFLINE" }`
+  - `TYPING`：`{ sessionUuid?, isTyping: boolean }`
+
+### 2.7 `embed.js` 浮窗嵌入参数与 `postMessage` 协议（Phase 4 已冻结 v1.0）
+- **脚本地址与最小路由**：`user-web/public/embed.js`（挂载 `/#/widget` 极简路由；演示页 `/embed-demo.html`）。
+- **`<script>` 标签 `data-*` 配置参数**：
+  - `data-cs-url`：浮窗 iframe 地址（默认同源 `{origin}/#/widget`）
+  - `data-buyer-id`：外部电商买家 ID（如 `BUYER_1001`）
+  - `data-nickname`：外部买家昵称（可选）
+  - `data-product-uuid`：当前浏览商品 UUID（可选）
+  - `data-order-no`：当前查看订单号（可选）
+  - `data-title`：浮窗标题（默认 `小智电商客服`）
+  - `data-launcher-text`：右下角悬浮按钮文案（默认同 `data-title` 或 `在线客服`）
+  - `data-theme-color`：主题色（默认 `#2563eb`）
+  - `data-position`：`bottom-right`（默认）| `bottom-left`
+  - `data-width` / `data-height`：面板尺寸（默认 `390px` / `620px`）
+  - `data-auto-open`：`true` | `false`（默认 `false`）
+  - `data-manual-init`：`true` 时不自动挂载，等待调用 `window.AgyCsWidget.init(options)`
+- **宿主页面 JS API（`window.AgyCsWidget`）**：
+  - `init(options)`、`open()`、`close()`、`toggle()`、`setContext({ buyerId, nickname, productUuid, orderNo })`、`sendPrompt(text, { productUuid, orderNo })`、`destroy()`
+- **`postMessage` 双向事件契约**：
+  - Host -> Widget（`source: "agy-cs-host"`）：
+    - `CS_WIDGET_INIT`：`{ buyerId, nickname, productUuid, orderNo, title, themeColor }`
+    - `CS_WIDGET_SET_CONTEXT`：`{ buyerId, nickname, productUuid, orderNo }`
+    - `CS_WIDGET_SEND_PROMPT`：`{ text, buyerId?, productUuid?, orderNo? }`
+  - Widget -> Host（`source: "agy-cs-widget"`）：
+    - `CS_WIDGET_READY`：`{ visitorUuid, sessionUuid }`
+    - `CS_WIDGET_UNREAD`：`{ count }`
+    - `CS_WIDGET_CLOSE`：`{}`
 
 ---
 
@@ -409,11 +498,33 @@
   4. 存量 `adi_draw*` 表与 `FileGcMapper.xml` 仍保持不动，留待 Phase 5 统一清理。
 
 ### Phase 4 交接日志
-- **状态**：`TODO`
-- **关键改动摘要**：待填写
-- **冻结的 WebSocket 帧协议与 `embed.js` 集成参数**：待填写
-- **校验结果**：待填写
-- **遗留事项 / 下一阶段注意事项**：待填写
+- **状态**：`DONE`
+- **关键改动摘要**：
+  1. **后端 WebSocket 双工通信与 Redis Pub/Sub 实时总线（`adi-cs` + `adi-common`）**：
+     - 在 `server/adi-cs/pom.xml` 引入 `spring-boot-starter-websocket`；在 `RedisKeyConstant` 登记 `CS_AGENT_STATUS`、`CS_QUEUE`、`CS_WS_BROADCAST`。
+     - 扩展 `CsVisitorAuthFilter`（支持 `/ws/customer?token=` 握手鉴权与 `/cs/api/files/public/**` 只读附件访问，保持零员工上下文污染）与 `TokenFilter`（`TOKEN_IN_PARAMS` 增加 `/ws/` 支持 `/ws/agent?token=`）；落地 `CsWsHandshakeInterceptor`（`/ws/agent` 严格校验 `ADMIN`/`AGENT` RBAC）、`CsWsSessionRegistry`（多标签并发安全）、`CsWsRedisBroadcaster`（Redis Pub/Sub `cs:ws:broadcast` 跨实例转发）、`CsCustomerWebSocketHandler`（支持 AI 分片流式帧 `AI_STREAM_CHUNK`/`AI_STREAM_DONE`、实时消息、确认动作、转人工与输入态）、`CsAgentWebSocketHandler`（支持心跳续期、状态切换自动派单、实时回复与输入态）及 `CsWebSocketConfig`。
+  2. **人机协同排队路由、记忆连续性与坐席 AI Copilot（`adi-cs` + `adi-chat` + `adi-admin`）**：
+     - 落地 `CsAgentProfileService`（坐席档案自动初始化、状态切换、Redis 心跳 TTL 120s、真实并发负载校准）、`CsHandoffQueueService`（Redis SortedSet 技能组排队 + VIP/GOLD/SILVER 加权插队；自动路由优先「同技能组在线未满载 → 熟客历史坐席优先 → 最少负载」；支持手动抢单、坐席间转接/转技能组队列、释放回 AI、买家取消排队、结束会话自动落库并推送 `CARD_CSAT` 1~5 星卡片）。
+     - 落地 `CsAgentWorkbenchService`（坐席回复强制同步写入 `RedisChatMemoryStore` 确保释放回 AI 后上下文无缝衔接；右栏聚合买家画像/长期记忆/订单/售后/转接轨迹；提供一键建工单草稿回执 `TICKET_DRAFT_CREATED` 衔接 Phase 5）。
+     - 落地 `CsCopilotService`（接管瞬间调用 `fast_model` 自动生成结构化会话摘要落库 `cs_session.ai_summary` 并推送；买家在人工接待期间发新消息时异步检索 Hybrid RAG 知识库 + `fast_model` 推送 1~3 条候选回复与引用知识出处；无在线模型时安全降级确定性规则）与 `CsQuickReplyService`（全局/个人快捷短语 CRUD 与使用计数）。
+     - 升级 `CsHybridOrchestrator`（L1 强转人工自动触发排队路由，`AGENT_SERVING` 收到买家消息自动推送坐席并触发 Copilot）、`CsSessionService#closeMySession`（联动清理队列/负载并下发 `CARD_CSAT`），在 `adi-chat` 新增 `/cs/api/sessions/{uuid}/handoff*`、`/queue` 与 `CsFileController`（买家图片/语音上传与可选 ASR），在 `adi-admin` 新增 `AdminCsAgentWorkbenchController`（`ADMIN`/`AGENT`）与 `AdminCsQuickReplyController`（`ADMIN`/`OPERATOR`/`AGENT`）。
+  3. **人工坐席三栏工作台与 RBAC 路由（`admin-web`）**：
+     - 新增 `router/modules/agentWorkbench.ts`（`ADMIN`/`AGENT` 可见，`sort: 0`），为 `dashboard.ts` 补齐 `ADMIN`/`OPERATOR` 权限并在 `router/guards.ts` 与 `login/index.vue` 为 `AGENT` 角色配置登录默认跳转 `/agent/workbench`。
+     - 落地 `api/agentWorkbench.ts`、`views/agent-workbench/components/CsMessageCard.vue`（全套 v1.0 富媒体卡片渲染）与 `views/agent-workbench/index.vue`（经典三栏：左栏坐席状态切换/心跳/接待中会话/排队池抢单，中栏 WebSocket 实时图文与卡片消息流/图片上传/`/` 快捷短语触发与 CRUD 弹窗/转接/释放AI/一键建工单/结束会话，右栏 AI Copilot 摘要与 1~3 条候选回复一键采纳/买家画像与长期记忆/买家订单与售后记录）。
+  4. **彻底重塑 `user-web` 为轻量化买家客服端 + 可嵌入浮窗**：
+     - 清理剩余非客服平台组件与旧路由/Store（删除 `PromptStore`、`ApiKeyModal`、`ApiDocPanel`、`LLMSelector`、`Setting`、`UserAvatar`、`views/chat`、`views/user`、`store/modules/{chat,prompt,mcp,auth,user,settings}`、`hooks/api-doc`、`router/permission.ts`），在 `vite.config.ts` 补齐 `/api` 的 `ws: true` 代理；保留并改造 `AudioRecorder.vue` 对接 `/cs/api/files/upload`。
+     - 构建 `/cs` 独立体验页（`views/cs/index.vue` + 左侧折叠式 `StorefrontDrawer.vue`：一键切换 4 个测试买家与匿名访客、浏览在售商品点「咨询该商品」、查看本人订单/展开物流轨迹/售后单与工单入口 + 主区 `CsChatWindow.vue` + `CsRichCard.vue`：欢迎语、猜你想问、WebSocket AI 流式帧与人工双工、图文上传、轻量语音输入、全套富媒体卡片含 `CARD_ACTION_CONFIRM` 确认交互、排队提示与取消排队、点赞/点踩、结束后弹出 1~5 星 `CARD_CSAT` 评价卡）。
+     - 构建 `/widget` 极简路由（`views/widget/index.vue`）、`user-web/public/embed.js` 浮窗嵌入脚本与 `user-web/public/embed-demo.html` 演示页，支持 URL 参数与 `postMessage` 动态注入外部 `buyerId`/`productUuid`/`orderNo`。
+- **冻结的 WebSocket 帧协议与 `embed.js` 集成参数**：已完整登记于上方契约登记表 `2.6`（WebSocket 帧协议 v1.0）与 `2.7`（`embed.js` 接入参数与 `postMessage` 协议 v1.0），并补充 `2.4.1` 第 6 类卡片 `CARD_CSAT` Schema v1.0。
+- **校验结果**：
+  - `cd server && mvn -B -ntp test`：PASS（7 模块全绿：`adi-common` 255、`adi-ecommerce` 7、`adi-cs` 45、`adi-admin` 5、`adi-bootstrap` 1，合计 **313 tests**，0 failures / 0 errors / 0 skipped；含新增 `CsWsProtocolAndAuthTest`、`CsHandoffAndCopilotTest`、`AdminPhase4ControllersRbacTest`）。
+  - `cd user-web && pnpm run type-check && pnpm lint`：PASS（0 errors / 0 warnings），且 `pnpm run build-only` 5.33s 成功打包。
+  - `cd admin-web && pnpm lint && pnpm run type-check`：PASS（0 errors / 0 warnings），且 `pnpm build` 39s 成功打包。
+- **遗留事项 / 下一阶段注意事项**：
+  1. Phase 4 未新增数据库迁移脚本，下一可用 SQL 迁移脚本编号仍为 **`025_*`**（Phase 5 新增 `cs_ticket` / `cs_ticket_log` 表从 `025_*` 起递增）。
+  2. Phase 4 已在坐席工作台提供「一键建工单」入口（`POST /admin/cs/agent/sessions/{sessionUuid}/ticket-draft`，写入 `SYSTEM_EVENT(TICKET_DRAFT_CREATED)` 并同步推送买家），Phase 5 落地 `cs_ticket` 实体与状态机后可直接在该入口落库正式工单并复用 `CsWsRedisBroadcaster` 回推工单进展给买家。
+  3. Phase 5 更新 Docker/Nginx 部署配置时，请为 `/ws/customer` 与 `/ws/agent`（以及 `/api/ws/`）配置标准 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"` 与长连接 `proxy_read_timeout`。
+  4. 存量 `adi_draw*` 表与 `FileGcMapper.xml` 仍保持不动，留待 Phase 5 收尾统一提供并执行清理脚本。
 
 ### Phase 5 交接日志
 - **状态**：`TODO`

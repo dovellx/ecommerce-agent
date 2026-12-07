@@ -2,13 +2,18 @@ package com.moyz.adi.chat.controller.cs;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.moyz.adi.cs.dto.CsChatTurnResp;
+import com.moyz.adi.cs.dto.CsHandoffReq;
 import com.moyz.adi.cs.dto.CsMessageFeedbackReq;
 import com.moyz.adi.cs.dto.CsMessageResp;
 import com.moyz.adi.cs.dto.CsMessageSendReq;
+import com.moyz.adi.cs.dto.CsQueueStatusResp;
 import com.moyz.adi.cs.dto.CsSessionCreateReq;
 import com.moyz.adi.cs.dto.CsSessionCsatReq;
 import com.moyz.adi.cs.dto.CsSessionResp;
 import com.moyz.adi.cs.engine.CsHybridOrchestrator;
+import com.moyz.adi.cs.entity.CsSession;
+import com.moyz.adi.cs.service.CsBotService;
+import com.moyz.adi.cs.service.CsHandoffQueueService;
 import com.moyz.adi.cs.service.CsMessageService;
 import com.moyz.adi.cs.service.CsSessionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +44,12 @@ public class CsSessionController {
 
     @Resource
     private CsHybridOrchestrator csHybridOrchestrator;
+
+    @Resource
+    private CsHandoffQueueService csHandoffQueueService;
+
+    @Resource
+    private CsBotService csBotService;
 
     @Operation(summary = "创建客服会话 | Create a new CS session")
     @PostMapping
@@ -96,5 +107,31 @@ public class CsSessionController {
                                         @PathVariable String messageUuid,
                                         @Valid @RequestBody CsMessageFeedbackReq req) {
         return csMessageService.submitFeedback(sessionUuid, messageUuid, req);
+    }
+
+    @Operation(summary = "请求转接人工客服 | Request human agent handoff")
+    @PostMapping("/{sessionUuid}/handoff")
+    public CsQueueStatusResp requestHandoff(@PathVariable String sessionUuid,
+                                            @RequestBody(required = false) CsHandoffReq req) {
+        CsSession session = csSessionService.requireOwnedSession(sessionUuid);
+        String skillGroup = req != null ? req.getSkillGroup() : null;
+        String reason = req != null ? req.getReason() : "EXPLICIT_REQUEST";
+        return csHandoffQueueService.requestHandoff(session, skillGroup, reason);
+    }
+
+    @Operation(summary = "取消排队并返回 AI 客服 | Cancel handoff queue and return to AI")
+    @PostMapping("/{sessionUuid}/handoff/cancel")
+    public CsSessionResp cancelHandoff(@PathVariable String sessionUuid) {
+        CsSession session = csSessionService.requireOwnedSession(sessionUuid);
+        CsSession updated = csHandoffQueueService.cancelQueueForCustomer(session);
+        var bot = csBotService.findByUuid(updated.getBotUuid());
+        return csSessionService.toResp(updated, bot != null ? bot.getName() : "");
+    }
+
+    @Operation(summary = "查询当前会话排队位置与路由状态 | Query current handoff queue status")
+    @GetMapping("/{sessionUuid}/queue")
+    public CsQueueStatusResp getQueueStatus(@PathVariable String sessionUuid) {
+        CsSession session = csSessionService.requireOwnedSession(sessionUuid);
+        return csHandoffQueueService.getQueueStatus(session);
     }
 }

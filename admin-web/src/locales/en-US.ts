@@ -677,6 +677,7 @@ export default {
     mcpServers: 'MCP Management',
     toolsAndMcp: 'Tools & MCP',
     csBotCenter: 'CS Bot Config Center',
+    agentWorkbench: 'Agent Workbench',
     systemSettings: 'System Settings',
     storageConfig: 'Storage Configuration',
     asrConfig: 'ASR (Speech Recognition)',

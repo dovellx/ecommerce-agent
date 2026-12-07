@@ -35,9 +35,14 @@ import com.moyz.adi.cs.mapper.CsMessageMapper;
 import com.moyz.adi.cs.mapper.CsSessionMapper;
 import com.moyz.adi.cs.memory.CsLongTermMemoryService;
 import com.moyz.adi.cs.service.CsBotService;
+import com.moyz.adi.cs.service.CsCopilotService;
+import com.moyz.adi.cs.service.CsHandoffQueueService;
 import com.moyz.adi.cs.service.CsMessageService;
 import com.moyz.adi.cs.service.CsSessionService;
 import com.moyz.adi.cs.tool.CsToolCallRecord;
+import com.moyz.adi.cs.ws.CsWsEventType;
+import com.moyz.adi.cs.ws.CsWsFrame;
+import com.moyz.adi.cs.ws.CsWsRedisBroadcaster;
 import dev.langchain4j.data.message.AiMessage;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -118,6 +123,15 @@ public class CsHybridOrchestrator {
     @Resource
     private CsModelResolver csModelResolver;
 
+    @Resource
+    private CsHandoffQueueService csHandoffQueueService;
+
+    @Resource
+    private CsCopilotService csCopilotService;
+
+    @Resource
+    private CsWsRedisBroadcaster wsBroadcaster;
+
     /**
      * 买家发送消息并执行完整 4 层 AI 客服编排。
      */
@@ -132,6 +146,26 @@ public class CsHybridOrchestrator {
         // If session is not AI_SERVING (e.g., QUEUING / AGENT_SERVING) or triggerAi=false, stop after persisting
         if (!CsSessionStatusEnum.AI_SERVING.getValue().equals(session.getStatus())
                 || Boolean.FALSE.equals(req.getTriggerAi())) {
+            if (CsSessionStatusEnum.AGENT_SERVING.getValue().equals(session.getStatus())) {
+                if (wsBroadcaster != null && StringUtils.isNotBlank(session.getAssignedAgentUuid())) {
+                    wsBroadcaster.sendToAgent(session.getAssignedAgentUuid(),
+                            CsWsFrame.of(CsWsEventType.MSG_NEW, session.getUuid(), Map.of("message", customerMsgResp)));
+                }
+                if (csCopilotService != null && StringUtils.isNotBlank(session.getAssignedAgentUuid())) {
+                    csCopilotService.pushRealtimeSuggestionsAsync(
+                            session.getUuid(), session.getAssignedAgentUuid(), req.getContent(), customerMsgResp.getUuid());
+                }
+            } else if (CsSessionStatusEnum.QUEUING.getValue().equals(session.getStatus()) && csHandoffQueueService != null) {
+                try {
+                    var qStatus = csHandoffQueueService.getQueueStatus(session);
+                    if (wsBroadcaster != null) {
+                        wsBroadcaster.sendToCustomer(session.getCustomerUuid(),
+                                CsWsFrame.of(CsWsEventType.QUEUE_POSITION, session.getUuid(), qStatus));
+                    }
+                } catch (Exception e) {
+                    log.debug("Skipped queue position refresh: {}", e.getMessage());
+                }
+            }
             return CsChatTurnResp.builder()
                     .customerMessage(customerMsgResp)
                     .replyMessages(List.of())
@@ -226,11 +260,23 @@ public class CsHybridOrchestrator {
                     guardrail.getHandoffReason(), skillGroup, startMs);
             appendAiMemorySafely(session.getUuid(), handoffText);
 
+            String finalStatus = CsSessionStatusEnum.QUEUING.getValue();
+            if (csHandoffQueueService != null) {
+                try {
+                    var queueResp = csHandoffQueueService.requestHandoff(session, skillGroup, guardrail.getHandoffReason());
+                    if (queueResp != null && StringUtils.isNotBlank(queueResp.getStatus())) {
+                        finalStatus = queueResp.getStatus();
+                    }
+                } catch (Exception e) {
+                    log.warn("Handoff queue routing hook failed for session {}: {}", session.getUuid(), e.getMessage());
+                }
+            }
+
             return CsChatTurnResp.builder()
                     .customerMessage(customerMsgResp)
                     .replyMessages(List.of(textMsg, eventMsg))
                     .sessionUuid(session.getUuid())
-                    .sessionStatus(CsSessionStatusEnum.QUEUING.getValue())
+                    .sessionStatus(finalStatus)
                     .intentCategory("HANDOFF")
                     .handoffSuggested(true)
                     .handoffReason(guardrail.getHandoffReason())

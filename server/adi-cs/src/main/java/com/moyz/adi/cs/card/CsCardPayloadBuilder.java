@@ -270,6 +270,29 @@ public final class CsCardPayloadBuilder {
     }
 
     /**
+     * 构造 {@code CARD_CSAT} 会话结束满意度评价卡片载荷（1~5 星）。
+     */
+    public static ObjectNode buildCsatCard(String sessionUuid, String title, String subtitle, boolean submitted, Integer score, String comment) {
+        ObjectNode root = JsonUtil.createObjectNode();
+        root.put("schemaVersion", SCHEMA_VERSION);
+        root.put("cardType", "CARD_CSAT");
+        root.put("sessionUuid", StringUtils.defaultString(sessionUuid));
+        root.put("title", StringUtils.defaultIfBlank(title, "本次服务已结束，请为本次服务评分"));
+        root.put("subtitle", StringUtils.defaultIfBlank(subtitle, "您的反馈将帮助我们持续优化电商服务体验"));
+        root.put("minScore", 1);
+        root.put("maxScore", 5);
+        root.put("submitted", submitted);
+        if (score != null) {
+            root.put("score", score);
+        } else {
+            root.putNull("score");
+        }
+        root.put("comment", StringUtils.defaultString(comment));
+        root.put("submitEndpoint", "/cs/api/sessions/" + StringUtils.defaultString(sessionUuid) + "/csat");
+        return root;
+    }
+
+    /**
      * 构造 {@code SYSTEM_EVENT} 系统状态事件卡片（如转人工触发、操作确认回执、FAQ 快捷引导）。
      */
     public static ObjectNode buildSystemEventCard(String eventType,

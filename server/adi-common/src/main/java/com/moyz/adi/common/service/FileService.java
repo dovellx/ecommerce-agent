@@ -84,6 +84,11 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
      * finish all multipart stream reads before calling this.
      */
     public AdiFile saveFile(MultipartFile file, boolean image) {
+        return saveFileForOwner(file, image, ThreadContext.getCurrentUserId());
+    }
+
+    public AdiFile saveFileForOwner(MultipartFile file, boolean image, Long ownerUserId) {
+        Long effectiveOwnerId = ownerUserId != null ? ownerUserId : 0L;
         String originalFilename = file.getOriginalFilename();
         if (StringUtils.isBlank(originalFilename) || !originalFilename.contains(".")) {
             throw new BaseException(A_UPLOAD_FILE_TYPE_NOT_ALLOWED);
@@ -98,7 +103,7 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
         String sha256 = HashUtil.sha256(file);
         Optional<AdiFile> existFile = this.lambdaQuery()
                 .eq(AdiFile::getSha256, sha256)
-                .eq(AdiFile::getUserId, ThreadContext.getCurrentUserId())
+                .eq(AdiFile::getUserId, effectiveOwnerId)
                 .eq(AdiFile::getIsDeleted, false)
                 .last("limit 1")
                 .oneOpt();
@@ -113,10 +118,10 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
             AdiFile adiFile = existFile.get();
             boolean exist = FileOperatorContext.checkIfExist(adiFile);
             if (exist) {
-                if (Objects.equals(adiFile.getUserId(), ThreadContext.getCurrentUserId())) {
+                if (Objects.equals(adiFile.getUserId(), effectiveOwnerId)) {
                     return adiFile;
                 }
-                return insertSharedRow(file, adiFile, sha256);
+                return insertSharedRow(file, adiFile, sha256, effectiveOwnerId);
             } else {
                 log.warn("File not found, deleting record for regeneration, fileId:{}, uuid:{}, sha256:{}", adiFile.getId(), adiFile.getUuid(), adiFile.getSha256());
                 this.lambdaUpdate().eq(AdiFile::getId, adiFile.getId()).set(AdiFile::getIsDeleted, true).update();
@@ -130,7 +135,7 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
         adiFile.setSha256(sha256);
         adiFile.setPath(originalFile.getLeft());
         adiFile.setExt(originalFile.getRight());
-        adiFile.setUserId(ThreadContext.getCurrentUserId());
+        adiFile.setUserId(effectiveOwnerId);
         adiFile.setStorageLocation(FileOperatorContext.getStorageLocation());
         this.getBaseMapper().insert(adiFile);
         return adiFile;
@@ -142,7 +147,7 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
      * Insert a row for a file that another user has already uploaded.
      * </p>
      */
-    private AdiFile insertSharedRow(MultipartFile file, AdiFile existing, String sha256) {
+    private AdiFile insertSharedRow(MultipartFile file, AdiFile existing, String sha256, Long ownerUserId) {
         String originalFilename = file.getOriginalFilename();
         AdiFile adiFile = new AdiFile();
         adiFile.setName(originalFilename);
@@ -150,7 +155,7 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
         adiFile.setSha256(sha256);
         adiFile.setPath(existing.getPath());
         adiFile.setExt(originalFilename.substring(originalFilename.lastIndexOf('.') + 1).toLowerCase());
-        adiFile.setUserId(ThreadContext.getCurrentUserId());
+        adiFile.setUserId(ownerUserId != null ? ownerUserId : 0L);
         adiFile.setStorageLocation(existing.getStorageLocation());
         this.getBaseMapper().insert(adiFile);
         return adiFile;

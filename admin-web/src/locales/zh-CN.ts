@@ -667,6 +667,7 @@ export default {
     mcpServers: 'MCP管理',
     toolsAndMcp: '工具与MCP管理',
     csBotCenter: '客服机器人配置',
+    agentWorkbench: '人工坐席工作台',
     systemSettings: '系统设置',
     storageConfig: '存储配置',
     asrConfig: 'ASR语音识别配置',
