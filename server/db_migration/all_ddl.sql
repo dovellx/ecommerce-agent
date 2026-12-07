@@ -2088,3 +2088,85 @@ CREATE TRIGGER trigger_cs_session_transfer_log_update_time
     ON cs_session_transfer_log
     FOR EACH ROW
 EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_ticket
+(
+    id             bigserial primary key,
+    uuid           varchar(32)  default ''                 not null,
+    ticket_no      varchar(40)  default ''                 not null,
+    session_id     bigint       default 0                  not null,
+    session_uuid   varchar(32)  default ''                 not null,
+    customer_id    bigint       default 0                  not null,
+    customer_uuid  varchar(32)  default ''                 not null,
+    buyer_id       varchar(64)  default ''                 not null,
+    order_no       varchar(64)  default ''                 not null,
+    after_sale_no  varchar(64)  default ''                 not null,
+    source         varchar(32)  default 'CUSTOMER_OFFLINE' not null,
+    category       varchar(32)  default 'OTHER'            not null,
+    priority       varchar(16)  default 'P3'               not null,
+    status         varchar(32)  default 'OPEN'             not null,
+    title          varchar(200) default ''                 not null,
+    description    text         default ''                 not null,
+    attachments    jsonb        default '[]'               not null,
+    assignee_id    bigint       default 0                  not null,
+    assignee_uuid  varchar(32)  default ''                 not null,
+    assignee_name  varchar(120) default ''                 not null,
+    sla_deadline   timestamp,
+    sla_breached   boolean      default false              not null,
+    sla_warned_at  timestamp,
+    resolution     text         default ''                 not null,
+    resolved_at    timestamp,
+    closed_at      timestamp,
+    create_time    timestamp    default CURRENT_TIMESTAMP  not null,
+    update_time    timestamp    default CURRENT_TIMESTAMP  not null,
+    is_deleted     boolean      default false              not null,
+    CONSTRAINT chk_cs_ticket_source CHECK (source IN ('CUSTOMER_OFFLINE', 'AI_ESCALATION', 'AGENT_TRANSFER')),
+    CONSTRAINT chk_cs_ticket_category CHECK (category IN ('REFUND', 'EXCHANGE', 'LOGISTICS', 'COMPLAINT', 'INVOICE', 'OTHER')),
+    CONSTRAINT chk_cs_ticket_priority CHECK (priority IN ('P1', 'P2', 'P3', 'P4')),
+    CONSTRAINT chk_cs_ticket_status CHECK (status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS', 'PENDING_CUSTOMER', 'RESOLVED', 'CLOSED'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_ticket_uuid ON cs_ticket (uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_ticket_no ON cs_ticket (ticket_no);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_customer ON cs_ticket (customer_id, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_buyer ON cs_ticket (buyer_id, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_session ON cs_ticket (session_uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_status_sla ON cs_ticket (status, sla_deadline);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_assignee ON cs_ticket (assignee_id, status);
+
+CREATE TRIGGER trigger_cs_ticket_update_time
+    BEFORE UPDATE
+    ON cs_ticket
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE TABLE IF NOT EXISTS cs_ticket_log
+(
+    id            bigserial primary key,
+    uuid          varchar(32)  default ''                not null,
+    ticket_id     bigint       default 0                 not null,
+    ticket_uuid   varchar(32)  default ''                not null,
+    operator_type varchar(32)  default 'SYSTEM'          not null,
+    operator_id   bigint       default 0                 not null,
+    operator_uuid varchar(32)  default ''                not null,
+    operator_name varchar(120) default ''                not null,
+    action        varchar(64)  default ''                not null,
+    from_status   varchar(32)  default ''                not null,
+    to_status     varchar(32)  default ''                not null,
+    content       text         default ''                not null,
+    attachments   jsonb        default '[]'              not null,
+    create_time   timestamp    default CURRENT_TIMESTAMP not null,
+    update_time   timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted    boolean      default false             not null,
+    CONSTRAINT chk_cs_ticket_log_operator CHECK (operator_type IN ('SYSTEM', 'AI', 'AGENT', 'CUSTOMER'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_ticket_log_uuid ON cs_ticket_log (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_log_ticket_id ON cs_ticket_log (ticket_id, id);
+CREATE INDEX IF NOT EXISTS idx_cs_ticket_log_ticket_uuid ON cs_ticket_log (ticket_uuid, id);
+
+CREATE TRIGGER trigger_cs_ticket_log_update_time
+    BEFORE UPDATE
+    ON cs_ticket_log
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { NAvatar, NButton, NImage, NInput, NModal, NPopover, NTag, useMessage } from 'naive-ui'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { NAvatar, NButton, NForm, NFormItem, NImage, NInput, NModal, NPopover, NSelect, NTag, useMessage } from 'naive-ui'
 import CsRichCard from './CsRichCard.vue'
 import csApi, {
   type CsActionConfirmInfo,
@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'closeWidget'): void
   (e: 'unreadChange', count: number): void
+  (e: 'ticketUpdated'): void
 }>()
 
 const csStore = useCsStore()
@@ -39,6 +40,31 @@ const pendingImages = ref<string[]>([])
 const uploadingImage = ref(false)
 const sending = ref(false)
 const showVoiceModal = ref(false)
+
+// Buyer Ticket Creation Modal (offline / queue timeout / AI escalation)
+const showTicketModal = ref(false)
+const ticketSubmitting = ref(false)
+const ticketForm = reactive({
+  source: 'CUSTOMER_OFFLINE',
+  category: 'REFUND',
+  priority: 'P2',
+  orderNo: '',
+  title: '',
+  description: '',
+})
+const ticketCategoryOptions = [
+  { label: '退款售后', value: 'REFUND' },
+  { label: '换货/补发', value: 'EXCHANGE' },
+  { label: '物流催件/丢件', value: 'LOGISTICS' },
+  { label: '服务投诉', value: 'COMPLAINT' },
+  { label: '发票税务', value: 'INVOICE' },
+  { label: '其他咨询', value: 'OTHER' },
+]
+const ticketPriorityOptions = [
+  { label: 'P1 紧急 (2h)', value: 'P1' },
+  { label: 'P2 高优 (8h)', value: 'P2' },
+  { label: 'P3 普通 (24h)', value: 'P3' },
+]
 
 // Streaming & Realtime state
 const wsConnected = ref(false)
@@ -124,6 +150,55 @@ async function ensureOpenSession() {
     await csStore.startNewSession()
     if (csStore.activeSession?.uuid)
       await loadSessionMessages(csStore.activeSession.uuid)
+  }
+}
+
+function openTicketModal(prefill?: {
+  title?: string
+  category?: string
+  priority?: string
+  orderNo?: string
+  description?: string
+  source?: string
+}) {
+  ticketForm.source = prefill?.source || 'CUSTOMER_OFFLINE'
+  ticketForm.category = prefill?.category || 'REFUND'
+  ticketForm.priority = prefill?.priority || 'P2'
+  ticketForm.orderNo = prefill?.orderNo || csStore.contextOrderNo || ''
+  ticketForm.title = prefill?.title || (ticketForm.orderNo ? `订单 ${ticketForm.orderNo} 售后/物流跟进` : '')
+  ticketForm.description = prefill?.description || ''
+  showTicketModal.value = true
+}
+
+async function submitCustomerTicket() {
+  if (!ticketForm.title.trim()) {
+    ms.warning('请填写工单标题')
+    return
+  }
+  ticketSubmitting.value = true
+  try {
+    const res = await csApi.createTicket({
+      sessionUuid: sessionUuid.value || undefined,
+      orderNo: ticketForm.orderNo.trim() || undefined,
+      source: ticketForm.source,
+      category: ticketForm.category,
+      priority: ticketForm.priority,
+      title: ticketForm.title.trim(),
+      description: ticketForm.description.trim() || undefined,
+    })
+    if (res.success && res.data?.ticket) {
+      ms.success(`工单 ${res.data.ticket.ticketNo} 已提交，处理进展将实时推送给您！`)
+      showTicketModal.value = false
+      if (sessionUuid.value)
+        await loadSessionMessages(sessionUuid.value)
+      emit('ticketUpdated')
+    } else {
+      ms.error(res.message || '提交工单失败')
+    }
+  } catch (err: any) {
+    ms.error(err?.response?.data?.message || '提交工单失败')
+  } finally {
+    ticketSubmitting.value = false
   }
 }
 
@@ -495,6 +570,12 @@ function handleWsFrame(frame: any) {
       }
       break
     }
+    case 'TICKET_UPDATED': {
+      if (data.message)
+        ms.info(data.message)
+      emit('ticketUpdated')
+      break
+    }
     case 'TYPING': {
       if (sessUuid === sessionUuid.value && data.senderType === 'AGENT') {
         agentTyping.value = Boolean(data.isTyping)
@@ -559,6 +640,7 @@ defineExpose({
   sendMessage,
   handleRequestHandoff,
   handleStartNewSession,
+  openTicketModal,
 })
 </script>
 
@@ -687,9 +769,18 @@ defineExpose({
           </template>
         </div>
       </div>
-      <NButton size="tiny" type="warning" secondary @click="handleCancelQueue">
-        取消排队
-      </NButton>
+      <div class="flex items-center gap-1.5 flex-shrink-0">
+        <NButton
+          size="tiny"
+          type="primary"
+          @click="openTicketModal({ source: 'CUSTOMER_OFFLINE', title: '排队超时/离线留言跟进工单' })"
+        >
+          留言建工单
+        </NButton>
+        <NButton size="tiny" type="warning" secondary @click="handleCancelQueue">
+          取消排队
+        </NButton>
+      </div>
     </div>
 
     <!-- 当前附带商品/订单上下文提示条 -->
@@ -750,6 +841,7 @@ defineExpose({
             :message="msg"
             :session-uuid="sessionUuid"
             @request-handoff="handleRequestHandoff"
+            @open-ticket="openTicketModal"
           />
         </div>
 
@@ -909,6 +1001,44 @@ defineExpose({
         @submitted="handleVoiceSubmitted"
         @exit="showVoiceModal = false"
       />
+    </NModal>
+
+    <!-- 买家提交工单弹窗（离线/排队超时留言 & AI复杂售后引导） -->
+    <NModal v-model:show="showTicketModal" preset="card" title="提交售后服务工单" style="width: 440px">
+      <NForm :model="ticketForm" label-placement="top" size="small">
+        <NFormItem label="工单标题" required>
+          <NInput v-model:value="ticketForm.title" placeholder="例如：包裹破损理赔 / 物流滞留核实" />
+        </NFormItem>
+        <div class="grid grid-cols-2 gap-2">
+          <NFormItem label="问题类型">
+            <NSelect v-model:value="ticketForm.category" :options="ticketCategoryOptions" />
+          </NFormItem>
+          <NFormItem label="紧急程度">
+            <NSelect v-model:value="ticketForm.priority" :options="ticketPriorityOptions" />
+          </NFormItem>
+        </div>
+        <NFormItem label="关联订单号（可选）">
+          <NInput v-model:value="ticketForm.orderNo" placeholder="如 ORD202611280008" />
+        </NFormItem>
+        <NFormItem label="详细描述">
+          <NInput
+            v-model:value="ticketForm.description"
+            type="textarea"
+            :rows="3"
+            placeholder="请补充您的具体诉求，若当前会话已上传破损照片将自动附带"
+          />
+        </NFormItem>
+      </NForm>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <NButton size="small" @click="showTicketModal = false">
+            取消
+          </NButton>
+          <NButton size="small" type="primary" :loading="ticketSubmitting" @click="submitCustomerTicket">
+            确认提交工单
+          </NButton>
+        </div>
+      </template>
     </NModal>
   </div>
 </template>

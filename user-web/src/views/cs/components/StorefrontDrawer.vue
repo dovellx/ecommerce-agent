@@ -2,6 +2,8 @@
 import { onMounted, ref, watch } from 'vue'
 import { NButton, NInput, NSelect, NTabPane, NTabs, NTag, useMessage } from 'naive-ui'
 import csApi, {
+  type CsTicketDetailInfo,
+  type CsTicketItem,
   type EcAfterSaleItem,
   type EcLogisticsInfo,
   type EcOrderItem,
@@ -30,6 +32,12 @@ const products = ref<EcProductItem[]>([])
 const loadingOrders = ref(false)
 const orders = ref<EcOrderItem[]>([])
 const afterSales = ref<EcAfterSaleItem[]>([])
+const tickets = ref<CsTicketItem[]>([])
+const loadingTickets = ref(false)
+const expandedTicketDetails = ref<Record<string, CsTicketDetailInfo | null>>({})
+const loadingTicketUuid = ref('')
+const ticketReplyDrafts = ref<Record<string, string>>({})
+const replyingTicketUuid = ref('')
 const expandedLogistics = ref<Record<string, EcLogisticsInfo | null>>({})
 const loadingLogisticsOrderNo = ref('')
 
@@ -82,6 +90,73 @@ async function loadBuyerOrdersAndAfterSales() {
   }
 }
 
+async function loadMyTickets() {
+  loadingTickets.value = true
+  try {
+    const res = await csApi.listMyTickets({ currentPage: 1, pageSize: 20 })
+    if (res.success)
+      tickets.value = res.data?.records || []
+  } catch {
+    tickets.value = []
+  } finally {
+    loadingTickets.value = false
+  }
+}
+
+async function toggleTicketDetail(ticketUuid: string) {
+  if (expandedTicketDetails.value[ticketUuid] !== undefined) {
+    delete expandedTicketDetails.value[ticketUuid]
+    return
+  }
+  loadingTicketUuid.value = ticketUuid
+  try {
+    const res = await csApi.getMyTicketDetail(ticketUuid)
+    expandedTicketDetails.value[ticketUuid] = res.success ? res.data : null
+  } catch {
+    expandedTicketDetails.value[ticketUuid] = null
+  } finally {
+    loadingTicketUuid.value = ''
+  }
+}
+
+async function submitTicketReply(ticketUuid: string) {
+  const content = (ticketReplyDrafts.value[ticketUuid] || '').trim()
+  if (!content) {
+    ms.warning('请输入要补充说明的内容')
+    return
+  }
+  replyingTicketUuid.value = ticketUuid
+  try {
+    const res = await csApi.replyMyTicket(ticketUuid, { content })
+    if (res.success && res.data) {
+      expandedTicketDetails.value[ticketUuid] = res.data
+      ticketReplyDrafts.value[ticketUuid] = ''
+      ms.success('补充留言已提交给处理专席')
+      await loadMyTickets()
+    } else {
+      ms.error(res.message || '提交回复失败')
+    }
+  } finally {
+    replyingTicketUuid.value = ''
+  }
+}
+
+function ticketStatusTagType(status: string): 'warning' | 'info' | 'success' | 'error' | 'default' {
+  switch (status) {
+    case 'OPEN':
+      return 'warning'
+    case 'ASSIGNED':
+    case 'IN_PROGRESS':
+      return 'info'
+    case 'PENDING_CUSTOMER':
+      return 'error'
+    case 'RESOLVED':
+      return 'success'
+    default:
+      return 'default'
+  }
+}
+
 async function handleSwitchBuyer(buyerId: string) {
   switchingBuyer.value = true
   try {
@@ -89,7 +164,8 @@ async function handleSwitchBuyer(buyerId: string) {
     if (res.success) {
       ms.success(buyerId ? `已切换测试买家：${res.data.nickname} (${buyerId})` : '已切换为匿名访客')
       expandedLogistics.value = {}
-      await loadBuyerOrdersAndAfterSales()
+      expandedTicketDetails.value = {}
+      await Promise.all([loadBuyerOrdersAndAfterSales(), loadMyTickets()])
       emit('buyerSwitched', buyerId)
     } else {
       ms.error(res.message || '切换买家失败')
@@ -119,12 +195,16 @@ watch(
   () => csStore.visitor?.externalBuyerId,
   () => {
     loadBuyerOrdersAndAfterSales()
+    loadMyTickets()
   },
 )
 
 onMounted(async () => {
-  await loadProducts()
-  await loadBuyerOrdersAndAfterSales()
+  await Promise.all([loadProducts(), loadBuyerOrdersAndAfterSales(), loadMyTickets()])
+})
+
+defineExpose({
+  refreshTickets: loadMyTickets,
 })
 </script>
 
@@ -167,7 +247,7 @@ onMounted(async () => {
     <NTabs v-model:value="activeTab" type="line" justify-content="space-evenly" size="small" class="px-2">
       <NTabPane name="products" tab="浏览商品" />
       <NTabPane name="orders" :tab="`我的订单 (${orders.length})`" />
-      <NTabPane name="afterSales" :tab="`售后/工单 (${afterSales.length})`" />
+      <NTabPane name="afterSales" :tab="`工单/售后 (${tickets.length + afterSales.length})`" />
     </NTabs>
 
     <div class="flex-1 overflow-y-auto p-3 space-y-2.5">
@@ -319,21 +399,117 @@ onMounted(async () => {
         </div>
       </template>
 
-      <!-- Tab 3: 售后单与工单入口 -->
+      <!-- Tab 3: 我的工单与售后单 -->
       <template v-else>
         <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
           <div class="text-xs font-semibold text-indigo-800">
-            复杂争议 / 离线留言工单入口
+            离线留言 / 复杂争议工单入口
           </div>
           <div class="text-[11px] text-gray-600">
-            若涉及物流丢件核实、大额破损理赔或非工作时间留言，可一键发起人工专席/工单跟进。
+            涉及物流丢件核实、大额破损理赔、开票或非工作时间留言，可直接提交工单并实时追踪处理进展。
           </div>
           <NButton size="small" type="primary" block @click="emit('requestTicket')">
-            发起工单 / 转人工跟进
+            + 提交留言 / 售后工单
           </NButton>
         </div>
 
-        <div class="text-xs font-semibold text-gray-700 pt-1">
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs font-semibold text-gray-700">我的工单 ({{ tickets.length }})</span>
+          <NButton size="tiny" text type="primary" :loading="loadingTickets" @click="loadMyTickets">
+            刷新
+          </NButton>
+        </div>
+        <div v-if="loadingTickets" class="py-4 text-center text-xs text-gray-400">
+          加载工单中...
+        </div>
+        <div v-else-if="tickets.length === 0" class="py-4 text-center text-xs text-gray-400">
+          暂无工单记录
+        </div>
+        <div
+          v-for="tkt in tickets"
+          :key="tkt.uuid"
+          class="rounded-xl border border-indigo-100 bg-white p-2.5 text-xs space-y-1.5 shadow-2xs"
+        >
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="font-mono font-semibold text-slate-800">{{ tkt.ticketNo }}</span>
+            <div class="flex items-center gap-1">
+              <NTag size="tiny" :type="tkt.priority === 'P1' ? 'error' : 'info'" :bordered="false">
+                {{ tkt.priority }}
+              </NTag>
+              <NTag size="tiny" :type="ticketStatusTagType(tkt.status)">
+                {{ tkt.statusLabel || tkt.status }}
+              </NTag>
+            </div>
+          </div>
+          <div class="font-medium text-gray-800">
+            {{ tkt.title }}
+          </div>
+          <div class="text-[11px] text-gray-500 flex flex-wrap gap-x-2">
+            <span>{{ tkt.categoryLabel }}</span>
+            <span v-if="tkt.orderNo" class="font-mono">订单 {{ tkt.orderNo }}</span>
+            <span v-if="tkt.assigneeName">专席：{{ tkt.assigneeName }}</span>
+          </div>
+          <div v-if="tkt.resolution" class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-1">
+            处理结论：{{ tkt.resolution }}
+          </div>
+          <div class="flex items-center justify-between pt-1 border-t border-gray-100">
+            <span class="text-[10px]" :class="tkt.slaBreached ? 'text-rose-500' : 'text-gray-400'">
+              {{ tkt.slaBreached ? 'SLA 已超时（加急中）' : `SLA 截止：${(tkt.slaDeadline || '').slice(5, 16)}` }}
+            </span>
+            <NButton
+              size="tiny"
+              secondary
+              type="primary"
+              :loading="loadingTicketUuid === tkt.uuid"
+              @click="toggleTicketDetail(tkt.uuid)"
+            >
+              {{ expandedTicketDetails[tkt.uuid] !== undefined ? '收起进展' : '查看进展' }}
+            </NButton>
+          </div>
+
+          <!-- 展开工单处理时间线与买家补充回复 -->
+          <div
+            v-if="expandedTicketDetails[tkt.uuid]"
+            class="mt-1.5 rounded-lg bg-slate-50 border border-gray-200 p-2 space-y-2"
+          >
+            <div class="text-[11px] font-semibold text-slate-700">
+              处理进展时间线
+            </div>
+            <div class="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+              <div
+                v-for="lg in expandedTicketDetails[tkt.uuid]?.logs || []"
+                :key="lg.uuid"
+                class="text-[11px] border-l-2 border-indigo-400 pl-2 space-y-0.5"
+              >
+                <div class="text-[10px] text-gray-400 flex justify-between">
+                  <span>{{ lg.operatorName || lg.operatorType }}</span>
+                  <span>{{ (lg.createTime || '').slice(5, 16) }}</span>
+                </div>
+                <div class="text-gray-700">
+                  {{ lg.content }}
+                </div>
+              </div>
+            </div>
+            <div v-if="tkt.status !== 'CLOSED'" class="flex gap-1.5 pt-1 border-t border-gray-200">
+              <NInput
+                v-model:value="ticketReplyDrafts[tkt.uuid]"
+                size="tiny"
+                placeholder="补充留言或反馈信息..."
+                @keydown.enter="submitTicketReply(tkt.uuid)"
+              />
+              <NButton
+                size="tiny"
+                type="primary"
+                :loading="replyingTicketUuid === tkt.uuid"
+                @click="submitTicketReply(tkt.uuid)"
+              >
+                回复
+              </NButton>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-xs font-semibold text-gray-700 pt-2 border-t border-gray-100">
           我的售后单 ({{ afterSales.length }})
         </div>
         <div v-if="afterSales.length === 0" class="py-6 text-center text-xs text-gray-400">

@@ -7,8 +7,10 @@ import com.moyz.adi.common.service.KnowledgeBaseService;
 import com.moyz.adi.common.service.ModelHealthService;
 import com.moyz.adi.common.service.SysConfigService;
 import com.moyz.adi.common.service.WorkflowRuntimeService;
+import com.moyz.adi.common.spi.CsTicketSlaJobHook;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +32,9 @@ public class Jobs {
 
     @Resource
     private FileGcService fileGcService;
+
+    @Resource
+    private ObjectProvider<CsTicketSlaJobHook> csTicketSlaJobHookProvider;
 
     /**
      * WAITING_INPUT 回收阈值（分钟）：远大于人机交互的自然反馈间隔，且远大于实例重启窗口。
@@ -88,5 +93,22 @@ public class Jobs {
     @Scheduled(initialDelay = 300_000, fixedDelay = 24 * 3600_000)
     public void gcUnreferencedFiles() {
         fileGcService.gc();
+    }
+
+    /**
+     * 客服工单 SLA 超时巡检与预警（通过 SPI 委托至 adi-cs）。
+     * Scheduled SLA patrol for customer service tickets via SPI hook.
+     */
+    @DistributeLock(redisKey = RedisKeyConstant.LOCK_JOBS_CS_TICKET_SLA, expireInSeconds = 120, continueIfAcquireFail = false)
+    @Scheduled(initialDelay = 60_000, fixedDelay = 60_000)
+    public void inspectCsTicketSla() {
+        CsTicketSlaJobHook hook = csTicketSlaJobHookProvider.getIfAvailable();
+        if (hook == null) {
+            return;
+        }
+        int alerted = hook.inspectSlaTimeouts();
+        if (alerted > 0) {
+            log.warn("CS ticket SLA patrol emitted {} warning/breach alert(s)", alerted);
+        }
     }
 }

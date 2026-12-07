@@ -10,6 +10,7 @@ const csStore = useCsStore()
 const drawerOpen = ref(true)
 const initializing = ref(true)
 const chatWindowRef = ref<InstanceType<typeof CsChatWindow> | null>(null)
+const drawerRef = ref<InstanceType<typeof StorefrontDrawer> | null>(null)
 
 function handleConsultProduct(prod: EcProductItem) {
   csStore.setContextProduct(prod.uuid, prod.title)
@@ -28,7 +29,15 @@ function handleConsultOrder(order: EcOrderItem, prompt: string) {
 function handleRequestTicket(orderNo?: string) {
   if (orderNo)
     csStore.setContextOrder(orderNo)
-  chatWindowRef.value?.handleRequestHandoff('AFTER_SALE', '买家通过工单入口申请人工跟进')
+  chatWindowRef.value?.openTicketModal({
+    source: 'CUSTOMER_OFFLINE',
+    orderNo: orderNo || csStore.contextOrderNo || '',
+    title: orderNo ? `订单 ${orderNo} 售后/物流跟进工单` : '',
+  })
+}
+
+function handleTicketUpdated() {
+  drawerRef.value?.refreshTickets()
 }
 
 async function handleBuyerSwitched() {
@@ -78,6 +87,7 @@ onMounted(async () => {
         class="w-[340px] md:w-[360px] flex-shrink-0 h-full overflow-hidden transition-all"
       >
         <StorefrontDrawer
+          ref="drawerRef"
           @consult-product="handleConsultProduct"
           @consult-order="handleConsultOrder"
           @request-ticket="handleRequestTicket"
@@ -88,7 +98,7 @@ onMounted(async () => {
       <main class="flex-1 min-w-0 h-full overflow-hidden p-0 md:p-3 flex justify-center">
         <div class="w-full max-w-[920px] h-full md:rounded-2xl overflow-hidden md:shadow-md md:border md:border-gray-200 bg-white">
           <NSpin v-if="initializing" class="h-full w-full flex items-center justify-center" description="正在连接电商智能客服..." />
-          <CsChatWindow v-else ref="chatWindowRef" />
+          <CsChatWindow v-else ref="chatWindowRef" @ticket-updated="handleTicketUpdated" />
         </div>
       </main>
     </div>

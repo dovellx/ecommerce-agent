@@ -205,6 +205,56 @@ export interface EcAfterSaleItem {
   createTime?: string
 }
 
+export interface CsTicketLogItem {
+  uuid: string
+  ticketUuid: string
+  operatorType: string
+  operatorUuid: string
+  operatorName: string
+  action: string
+  fromStatus: string
+  toStatus: string
+  content: string
+  attachments?: string[]
+  createTime?: string
+}
+
+export interface CsTicketItem {
+  uuid: string
+  ticketNo: string
+  sessionUuid: string
+  customerUuid: string
+  buyerId: string
+  orderNo: string
+  afterSaleNo: string
+  source: string
+  sourceLabel: string
+  category: string
+  categoryLabel: string
+  priority: string
+  status: string
+  statusLabel: string
+  title: string
+  description: string
+  attachments: string[]
+  assigneeName: string
+  slaDeadline?: string
+  slaBreached: boolean
+  slaWarning: boolean
+  slaRemainingMinutes: number
+  resolution: string
+  resolvedAt?: string
+  closedAt?: string
+  createTime?: string
+  updateTime?: string
+}
+
+export interface CsTicketDetailInfo {
+  ticket: CsTicketItem
+  logs: CsTicketLogItem[]
+  allowedNextStatuses: string[]
+}
+
 export function resolveCsMediaUrl(url?: string): string {
   if (!url)
     return ''
@@ -349,6 +399,33 @@ const csApi = {
     return unwrap<EcAfterSaleItem[]>(
       request.get('/cs/api/ec/after-sales', { params: orderNo ? { orderNo } : {} }),
     )
+  },
+
+  createTicket(payload: {
+    sessionUuid?: string
+    orderNo?: string
+    source?: string
+    category?: string
+    priority?: string
+    title: string
+    description?: string
+    attachments?: string[]
+  }) {
+    return unwrap<CsTicketDetailInfo>(request.post('/cs/api/tickets', payload))
+  },
+
+  listMyTickets(params?: { status?: string; currentPage?: number; pageSize?: number }) {
+    return unwrap<{ records: CsTicketItem[]; total: number }>(
+      request.get('/cs/api/tickets', { params }),
+    )
+  },
+
+  getMyTicketDetail(ticketUuid: string) {
+    return unwrap<CsTicketDetailInfo>(request.get(`/cs/api/tickets/${ticketUuid}`))
+  },
+
+  replyMyTicket(ticketUuid: string, payload: { content: string; attachments?: string[] }) {
+    return unwrap<CsTicketDetailInfo>(request.post(`/cs/api/tickets/${ticketUuid}/reply`, payload))
   },
 
   uploadImage(file: File) {

@@ -12,6 +12,7 @@ const emit = defineEmits<{
   (e: 'consultProduct', productUuid: string, title: string): void
   (e: 'quickPrompt', text: string, orderNo?: string): void
   (e: 'requestHandoff', skillGroup?: string, reason?: string): void
+  (e: 'openTicket', prefill?: { title?: string; category?: string; priority?: string; orderNo?: string; description?: string; source?: string }): void
   (e: 'actionConfirmed', resp: CsActionConfirmInfo): void
   (e: 'csatSubmitted', score: number, comment: string): void
 }>()
@@ -380,18 +381,61 @@ async function handleSubmitCsat() {
     <!-- SYSTEM_EVENT -->
     <div
       v-else-if="message.msgType === 'SYSTEM_EVENT'"
-      class="inline-flex flex-col items-center gap-1.5 bg-gray-100/90 text-gray-600 rounded-xl px-3.5 py-2 text-xs max-w-[360px]"
+      class="inline-flex flex-col gap-1.5 rounded-xl px-3.5 py-2.5 text-xs max-w-[360px]"
+      :class="['TICKET_CREATED', 'TICKET_STATUS_UPDATED', 'TICKET_DRAFT_CREATED'].includes(payload.eventType)
+        ? 'bg-indigo-50/90 border border-indigo-200 text-indigo-900 items-start w-full'
+        : 'bg-gray-100/90 text-gray-600 items-center'"
     >
-      <span>{{ message.content || payload.title }}</span>
-      <div v-if="payload.handoffSuggested && payload.eventType === 'HANDOFF_SUGGESTED'" class="flex gap-2">
-        <NButton
-          size="tiny"
-          type="primary"
-          @click="emit('requestHandoff', payload.skillGroup || 'GENERAL', payload.reason || 'AI_SUGGESTED')"
-        >
-          转接人工客服
-        </NButton>
-      </div>
+      <template v-if="['TICKET_CREATED', 'TICKET_STATUS_UPDATED', 'TICKET_DRAFT_CREATED'].includes(payload.eventType)">
+        <div class="w-full flex items-center justify-between gap-2">
+          <span class="font-bold text-indigo-800">
+            {{ payload.title || '工单处理进展' }}
+          </span>
+          <NTag v-if="payload.data?.statusLabel || payload.data?.status" size="tiny" type="info">
+            {{ payload.data.statusLabel || payload.data.status }}
+          </NTag>
+        </div>
+        <div class="text-xs text-slate-700 leading-relaxed">
+          {{ message.content }}
+        </div>
+        <div v-if="payload.data?.ticketNo" class="text-[11px] text-indigo-700/80 flex flex-wrap gap-x-2 gap-y-0.5">
+          <span class="font-mono">单号：{{ payload.data.ticketNo }}</span>
+          <span v-if="payload.data.orderNo" class="font-mono">订单：{{ payload.data.orderNo }}</span>
+          <span v-if="payload.data.assigneeName">专席：{{ payload.data.assigneeName }}</span>
+        </div>
+        <div v-if="payload.data?.resolution" class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-1 w-full">
+          处理结论：{{ payload.data.resolution }}
+        </div>
+      </template>
+      <template v-else>
+        <span>{{ message.content || payload.title }}</span>
+        <div v-if="(payload.handoffSuggested || payload.suggestTicket) && payload.eventType === 'HANDOFF_SUGGESTED'" class="flex flex-wrap gap-2">
+          <NButton
+            v-if="payload.handoffSuggested"
+            size="tiny"
+            type="primary"
+            @click="emit('requestHandoff', payload.skillGroup || 'GENERAL', payload.reason || 'AI_SUGGESTED')"
+          >
+            转接人工客服
+          </NButton>
+          <NButton
+            v-if="payload.suggestTicket"
+            size="tiny"
+            type="warning"
+            secondary
+            @click="emit('openTicket', {
+              source: 'AI_ESCALATION',
+              title: payload.data?.suggestedTicketTitle || '复杂售后专席跟进工单',
+              category: payload.data?.suggestedTicketCategory || 'REFUND',
+              priority: payload.data?.suggestedTicketPriority || 'P2',
+              orderNo: payload.data?.orderNo || '',
+              description: payload.data?.suggestedTicketDescription || '',
+            })"
+          >
+            一键提交工单
+          </NButton>
+        </div>
+      </template>
     </div>
 
     <!-- TEXT -->

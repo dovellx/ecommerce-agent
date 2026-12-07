@@ -19,7 +19,8 @@ public enum LLMCallRecordSourceType implements BaseEnum {
     // Each value maps 1:1 to a single LLM request within the long-term memory flow,
     // mirroring how KNOWLEDGE_BASE_QA / _INGEST split the knowledge base flow.
     LONG_TERM_MEMORY_EXTRACTION(6, "long_term_memory_extraction"),
-    LONG_TERM_MEMORY_ANALYSIS(7, "long_term_memory_analysis");
+    LONG_TERM_MEMORY_ANALYSIS(7, "long_term_memory_analysis"),
+    CS_CHAT(8, "cs_chat");
 
     private final Integer value;
     private final String desc;

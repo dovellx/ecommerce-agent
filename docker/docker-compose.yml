@@ -4,55 +4,67 @@ services:
   redis:
     image: redis:6.2.5
     container_name: redis
+    restart: unless-stopped
     ports:
       - 6379:6379
     volumes:
       - /data/redis/data:/data
     command: redis-server --appendonly yes
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   aideepin-api:
     image: adi-bootstrap:${IMAGE_VERSION}
     container_name: aideepin-api
+    restart: unless-stopped
     build:
       context: ../server
       dockerfile: Dockerfile
     environment:
       APP_VERSION: ${APP_VERSION}
-      TZ: ${TZ}
-      APP_PROFILE: ${APP_PROFILE}
-      JAVA_OPTS: ${JAVA_OPTS}
+      TZ: ${TZ:-Asia/Shanghai}
+      APP_PROFILE: ${APP_PROFILE:-prod}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms512m -Xmx1536m}
       ADI_DB_HOST: ${ADI_DB_HOST}
-      ADI_DB_PORT: ${ADI_DB_PORT}
+      ADI_DB_PORT: ${ADI_DB_PORT:-5432}
       ADI_DB_NAME: ${ADI_DB_NAME}
       ADI_DB_USERNAME: ${ADI_DB_USERNAME}
       ADI_DB_PASSWORD: ${ADI_DB_PASSWORD}
-      ADI_REDIS_HOST: ${ADI_REDIS_HOST}
-      ADI_REDIS_PORT: ${ADI_REDIS_PORT}
-      ADI_REDIS_PASSWORD: ${ADI_REDIS_PASSWORD}
-      ADI_MAIL_HOST: ${ADI_MAIL_HOST}
-      ADI_MAIL_USERNAME: ${ADI_MAIL_USERNAME}
-      ADI_MAIL_PASSWORD: ${ADI_MAIL_PASSWORD}
+      ADI_REDIS_HOST: ${ADI_REDIS_HOST:-redis}
+      ADI_REDIS_PORT: ${ADI_REDIS_PORT:-6379}
+      ADI_REDIS_PASSWORD: ${ADI_REDIS_PASSWORD:-}
+      ADI_MAIL_HOST: ${ADI_MAIL_HOST:-}
+      ADI_MAIL_USERNAME: ${ADI_MAIL_USERNAME:-}
+      ADI_MAIL_PASSWORD: ${ADI_MAIL_PASSWORD:-}
       ADI_ENCRYPT_AES_KEY: ${ADI_ENCRYPT_AES_KEY}
-      # Neo4j (optional, uncomment if needed)
-      # ADI_NEO4J_HOST: ${ADI_NEO4J_HOST}
-      # ADI_NEO4J_PORT: ${ADI_NEO4J_PORT}
-      # ADI_NEO4J_USERNAME: ${ADI_NEO4J_USERNAME}
-      # ADI_NEO4J_PASSWORD: ${ADI_NEO4J_PASSWORD}
-      # ADI_NEO4J_DATABASE: ${ADI_NEO4J_DATABASE}
+      # Optional Hybrid RAG Reranker (SiliconFlow / DashScope / Cohere; falls back to NoOp if disabled)
+      ADI_RAG_RERANK_ENABLED: ${ADI_RAG_RERANK_ENABLED:-false}
+      ADI_RAG_RERANK_PROVIDER: ${ADI_RAG_RERANK_PROVIDER:-siliconflow}
+      ADI_RAG_RERANK_BASE_URL: ${ADI_RAG_RERANK_BASE_URL:-}
+      ADI_RAG_RERANK_API_KEY: ${ADI_RAG_RERANK_API_KEY:-}
+      ADI_RAG_RERANK_MODEL: ${ADI_RAG_RERANK_MODEL:-}
+      # Short-term Redis chat memory TTL (hours)
+      ADI_MEMORY_SHORT_TERM_TTL_HOURS: ${ADI_MEMORY_SHORT_TERM_TTL_HOURS:-24}
     volumes:
       - /data/aideepin:/data/aideepin
       - /data/aideepin-logs:/data/aideepin-logs
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   aideepin-user-web:
     container_name: aideepin-user-web
+    restart: unless-stopped
     build:
       context: ../user-web
       dockerfile: Dockerfile
 
   aideepin-admin-web:
     container_name: aideepin-admin-web
+    restart: unless-stopped
     build:
       context: ../admin-web
       dockerfile: Dockerfile
@@ -60,10 +72,11 @@ services:
   nginx:
     container_name: nginx
     image: nginx:alpine
+    restart: unless-stopped
     ports:
       - '80:80'
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - aideepin-api
       - aideepin-user-web

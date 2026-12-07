@@ -10,6 +10,7 @@ import com.moyz.adi.cs.auth.CsVisitorContext;
 import com.moyz.adi.cs.auth.CsVisitorPrincipal;
 import com.moyz.adi.cs.card.CsCardPayloadBuilder;
 import com.moyz.adi.cs.dto.CsMessageResp;
+import com.moyz.adi.cs.dto.CsTicketResp;
 import com.moyz.adi.cs.engine.CsSessionContext;
 import com.moyz.adi.cs.entity.CsMessage;
 import com.moyz.adi.cs.entity.CsSession;
@@ -19,6 +20,7 @@ import com.moyz.adi.cs.enums.CsSenderTypeEnum;
 import com.moyz.adi.cs.mapper.CsMessageMapper;
 import com.moyz.adi.cs.mapper.CsSessionMapper;
 import com.moyz.adi.cs.service.CsMessageService;
+import com.moyz.adi.cs.service.CsTicketService;
 import com.moyz.adi.ecommerce.dto.AfterSaleEligibilityResult;
 import com.moyz.adi.ecommerce.dto.CancelOrderCmd;
 import com.moyz.adi.ecommerce.dto.CreateAfterSaleCmd;
@@ -82,6 +84,9 @@ public class CsActionConfirmService {
 
     @Resource
     private RedisChatMemoryStore redisChatMemoryStore;
+
+    @Resource
+    private CsTicketService csTicketService;
 
     public static String buildRedisKey(String actionToken) {
         return MessageFormat.format(RedisKeyConstant.CS_ACTION_CONFIRM, actionToken);
@@ -350,9 +355,45 @@ public class CsActionConfirmService {
                             .evidenceImages(draft.getEvidenceImages())
                             .build();
                     EcAfterSaleDto created = ecommerceActionPort.createAfterSale(currentBuyerId, cmd);
-                    resultData = JsonUtil.toJsonNode(JsonUtil.toJson(created));
+                    ObjectNode asResultNode = (ObjectNode) JsonUtil.toJsonNode(JsonUtil.toJson(created));
+                    String ticketNotice = "";
+                    if ((draft.isRequiresHumanReview() || draft.isSuggestTicket()) && csTicketService != null) {
+                        try {
+                            CsSession linkedSession = draft.getSessionId() != null && draft.getSessionId() > 0 && csSessionMapper != null
+                                    ? csSessionMapper.selectById(draft.getSessionId())
+                                    : null;
+                            String riskDesc = (draft.getRiskReasons() != null && !draft.getRiskReasons().isEmpty())
+                                    ? String.join("；", draft.getRiskReasons())
+                                    : "复杂/高风险售后单需专席人工复核";
+                            String ticketCategory = "EXCHANGE".equalsIgnoreCase(draft.getAfterSaleType()) ? "EXCHANGE" : "REFUND";
+                            CsTicketResp escalated = csTicketService.createTicketFromAiEscalation(
+                                    linkedSession,
+                                    draft.getCustomerId(),
+                                    draft.getCustomerUuid(),
+                                    currentBuyerId,
+                                    draft.getOrderNo(),
+                                    created.getAfterSaleNo(),
+                                    ticketCategory,
+                                    "P2",
+                                    "复杂售后复核：" + draft.getOrderNo() + " (" + created.getAfterSaleNo() + ")",
+                                    String.format("售后单号：%s；申请原因：%s；退款金额：¥%s；触发复核原因：%s",
+                                            created.getAfterSaleNo(), draft.getReason(),
+                                            draft.getRefundAmount() != null ? draft.getRefundAmount().toPlainString() : "0.00",
+                                            riskDesc),
+                                    draft.getEvidenceImages()
+                            );
+                            if (escalated != null) {
+                                asResultNode.put("ticketUuid", escalated.getUuid());
+                                asResultNode.put("ticketNo", escalated.getTicketNo());
+                                ticketNotice = "，已自动生成专席跟进工单 " + escalated.getTicketNo();
+                            }
+                        } catch (Exception e) {
+                            log.warn("Auto-create AI escalation ticket failed for afterSale {}: {}", created.getAfterSaleNo(), e.getMessage());
+                        }
+                    }
+                    resultData = asResultNode;
                     execMessage = draft.isRequiresHumanReview()
-                            ? String.format("售后申请 %s 已提交（待人工专员复核），系统已标记需人工客服/工单跟进，预计尽快联系您。", created.getAfterSaleNo())
+                            ? String.format("售后申请 %s 已提交（待人工专员复核）%s，预计尽快联系您。", created.getAfterSaleNo(), ticketNotice)
                             : String.format("售后申请 %s 已成功提交，当前状态：待审核，我们将尽快为您处理。", created.getAfterSaleNo());
                 }
                 case CANCEL_ORDER -> {

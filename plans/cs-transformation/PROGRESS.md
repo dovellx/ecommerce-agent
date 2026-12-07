@@ -13,7 +13,7 @@
 | **Phase 2** | AI 电商客服核心引擎 | `DONE` | `main` | 2026-12-04 | mvn PASS (293/293) / DB Migration 024 & pg_trgm PASS |
 | **Phase 3** | 管理端能力收拢与配置化 | `DONE` | `main` | 2026-12-05 | mvn PASS (301/301) / admin-web PASS / user-web PASS / E2E & UI PASS |
 | **Phase 4** | 人机协同、坐席工作台与全新买家端 | `DONE` | `main` | 2026-12-07 | mvn PASS (313/313) / user-web PASS / admin-web PASS |
-| **Phase 5** | 工单闭环、运营监控与知识飞轮 | `TODO` | - | - | - |
+| **Phase 5** | 工单闭环、运营监控与知识飞轮 | `DONE` | `main` | 2026-12-07 | mvn PASS (321/321) / user-web PASS / admin-web PASS |
 
 状态约定：`TODO` / `IN_PROGRESS` / `DONE`
 
@@ -25,13 +25,15 @@
 
 ### 2.1 数据库迁移编号
 - 改造前基线最新脚本：`server/db_migration/019_character_memory_ssot.sql`
-- 下一可用迁移脚本编号：**`025`**
+- 下一可用迁移脚本编号：**`026`**
 - 已新增迁移脚本清单：
   - `server/db_migration/020_user_role_rbac.sql`：为 `adi_user` 新增 `role varchar(32) NOT NULL DEFAULT 'USER'`，将历史 `is_admin = true` 迁移为 `ADMIN`，增加 `chk_adi_user_role` CHECK 约束与 `idx_adi_user_role` 索引（已同步全量基线 `all_ddl.sql` 与 `all_dml.sql`）
   - `server/db_migration/021_ecommerce_sim_tables.sql`：新增轻量电商模拟域 6 张表（`ec_product`、`ec_product_sku`、`ec_order`、`ec_order_item`、`ec_logistics`、`ec_after_sale`），统一携带 `id`/`uuid`(UUIDv7 32位)/`create_time`/`update_time` 触发器/`is_deleted`、状态 CHECK 约束与业务唯一索引（已同步 `all_ddl.sql`）
   - `server/db_migration/022_cs_core_tables.sql`：新增客服核心域 7 张表（`cs_bot`、`cs_customer`、`cs_session`、`cs_message`、`cs_agent_profile`、`cs_quick_reply`、`cs_session_transfer_log`），遵循同一建表规范与枚举 CHECK 约束（已同步 `all_ddl.sql`）
   - `server/db_migration/023_cs_demo_seed.sql`：可重复执行（幂等）的演示 Seed SQL（3 个 RBAC 演示员工账号 + 2 个坐席档案、1 个电商政策 FAQ 知识库含 10 组 QA 问答对、1 个默认客服机器人、6 条全局快捷短语、4 个演示买家、16 个多品类商品 + 32 个 SKU、13 笔全状态订单 + 10 条正常/异常物流轨迹 + 5 笔全状态售后单、1 条演示历史会话）
   - `server/db_migration/024_cs_ai_engine_schema.sql`：可重复执行（幂等）的 Phase 2 增量脚本：启用 `pg_trgm` 扩展并在 `adi_document_segment.content` / `adi_document_segment_question.content` 建立 GIN trigram 索引；为 `adi_knowledge_base` 新增 `biz_category`（`PRODUCT`/`POLICY`/`PROMOTION`/`FAQ`）并标记种子知识库为 `POLICY`；为 3 张长期记忆表新增 `(scope_type, scope_id)`（`CHARACTER`/`CUSTOMER`/`BOT`）解耦 `character_id`；预置 LangGraph4j 售后标准 SOP 工作流（`uuid: 019b8500080070008000000000000001`）并绑定至默认机器人 `cs_bot.after_sale_workflow_uuid`，预置 3 条机器人全局口径指令与 1 条 VIP 买家画像事实（已同步 `all_ddl.sql`）
+  - `server/db_migration/025_cs_ticket_tables.sql`：可重复执行（幂等）的 Phase 5 工单闭环迁移脚本，新增 `cs_ticket` / `cs_ticket_log`（含 `source`/`category`/`priority`/`status` CHECK 约束、SLA 索引、`update_time` 触发器及 3 条演示工单与时间线日志；已同步 `all_ddl.sql`）
+  - `server/db_migration/999_cleanup_legacy_draw_tables.sql`：独立的存量冗余文生图/图库表清理脚本（附带执行前 `pg_dump` 备份说明与只读 Pre-flight 核查 SQL，安全删除 `adi_draw_comment`/`adi_draw_star`/`adi_draw` 并软删除 `adi_workflow_component` 历史生图组件；已同步移除 `FileGcMapper.xml` 对 `adi_draw` 的全部引用）
 
 ### 2.2 RBAC 角色枚举（`adi_user.role`）与注解用法
 - `ADMIN`：超级管理员（全量权限，兼容原 `is_admin = true`）
@@ -65,6 +67,8 @@
   - **Phase 4 新增 C 端实时协同与附件端点**：
     - `POST /cs/api/sessions/{sessionUuid}/handoff`（请求转人工排队或自动路由）、`POST /cs/api/sessions/{sessionUuid}/handoff/cancel`（买家取消排队返回 AI）、`GET /cs/api/sessions/{sessionUuid}/queue`（查询当前排队位次与在线坐席状态）
     - `POST /cs/api/files/image/upload`（买家破损图/面单上传）、`POST /cs/api/files/upload`（买家语音/附件上传，若已配 ASR 自动附带 `transcript`）、`GET /cs/api/files/public/{uuidWithExt}`（32 位不可猜测 UUIDv7 附件只读访问，供买家端、跨域浮窗与坐席端统一展示）
+  - **Phase 5 新增 C 端买家工单端点**（`CsTicketController`）：
+    - `POST /cs/api/tickets`（买家离线/排队超时留言或 AI 复杂售后引导建单）、`GET /cs/api/tickets`（查询“我的工单”）、`GET /cs/api/tickets/{ticketUuid}`（查看工单详情与处理时间线）、`POST /cs/api/tickets/{ticketUuid}/reply`（买家补充回复，处于 `PENDING_CUSTOMER` 时自动切回 `IN_PROGRESS`）
 - B 端管理与运营接口：`/admin/**`、`/admin/cs/**`、`/admin/ec/**`（`adi-admin`）
   - **Phase 1 已落地 B 端模拟电商端点**（全部标注 `@RequireRoles({ADMIN, OPERATOR})`）：
     - 商品：`POST /admin/ec/products/search`、`GET /admin/ec/products/{uuid}`、`POST /admin/ec/products/save`、`POST /admin/ec/products/{uuid}/inventory`、`POST /admin/ec/products/del/{uuid}`
@@ -90,6 +94,10 @@
       - `POST /admin/cs/agent/sessions/{sessionUuid}/claim`（抢单）、`POST /admin/cs/agent/sessions/{sessionUuid}/transfer`（转坐席/转技能组）、`POST /admin/cs/agent/sessions/{sessionUuid}/release-ai`（释放回 AI）、`POST /admin/cs/agent/sessions/{sessionUuid}/close`（结束并推送 `CARD_CSAT`）
       - `POST /admin/cs/agent/sessions/{sessionUuid}/copilot/summary`、`POST /admin/cs/agent/sessions/{sessionUuid}/copilot/suggest`、`POST /admin/cs/agent/sessions/{sessionUuid}/ticket-draft`（一键建工单草稿回执）、`POST /admin/cs/agent/upload-image`
     - 快捷短语库（`AdminCsQuickReplyController`，`@RequireRoles({ADMIN, OPERATOR, AGENT})`）：`GET /admin/cs/quick-replies`、`POST /admin/cs/quick-replies/save`（`GLOBAL` 仅 `ADMIN`/`OPERATOR` 可写，`PERSONAL` 仅本人可写）、`POST /admin/cs/quick-replies/{uuid}/del`、`POST /admin/cs/quick-replies/{uuid}/use`
+  - **Phase 5 已落地 B 端工单中心、运营监控大盘与质检知识飞轮端点**：
+    - 工单管理中心（`AdminCsTicketController`，`@RequireRoles({ADMIN, OPERATOR, AGENT})`；`sla/inspect` 仅 `ADMIN`/`OPERATOR`）：`POST /admin/cs/tickets/search`、`GET /admin/cs/tickets/stats`、`GET /admin/cs/tickets/assignees`、`GET /admin/cs/tickets/{ticketUuid}`、`POST /admin/cs/tickets/create`、`POST /admin/cs/tickets/{ticketUuid}/assign`、`POST /admin/cs/tickets/{ticketUuid}/status`、`POST /admin/cs/tickets/{ticketUuid}/reply`、`POST /admin/cs/tickets/sla/inspect`
+    - 客服运营监控大盘（`AdminCsAnalyticsController`，`@RequireRoles({ADMIN, OPERATOR})`）：`GET /admin/cs/analytics/overview?days=7`（会话总量、AI 独立解决率、转人工率、FRT、AHT、CSAT 1~5 星分布、工单 SLA 达标率、单会话 Token 成本及每日多维趋势）
+    - 会话质检与知识飞轮（`AdminCsQualityController`，质检与聚类 `@RequireRoles({ADMIN, OPERATOR})`，一键沉淀 FAQ `@RequireRoles({ADMIN, OPERATOR, AGENT})`）：`POST /admin/cs/quality/sessions/search`、`GET /admin/cs/quality/sessions/{sessionUuid}/messages`、`GET /admin/cs/quality/missed-questions`、`POST /admin/cs/quality/promote-faq`
 - WebSocket 端点：`/ws/customer`（访客/买家）、`/ws/agent`（人工坐席）
 - 所有外部 URL / 路径参数 / WebSocket 标识与对外 DTO：**仅使用 `uuid`（32位无连字符 UUIDv7）或业务编号（`orderNo`/`afterSaleNo`/`spuCode`），严禁暴露数据库自增 `id`**
 
@@ -301,6 +309,7 @@
   - `cs:agent:status:{userId}`（已落地：`RedisKeyConstant.CS_AGENT_STATUS` + `CsAgentProfileService`，JSON 快照含 `agentUuid`/`userUuid`/`displayName`/`workStatus`/`maxConcurrent`/`currentLoad`/`skillGroups`/`updatedAt`，TTL 120s，WS `PING` 与 HTTP 心跳续期，`OFFLINE` 时删除）
   - `cs:queue:{skillGroup}`（已落地：`RedisKeyConstant.CS_QUEUE` + `CsHandoffQueueService`，Redis SortedSet，member=`sessionUuid`，score=`nowMs - vipBoostMs`，`VIP` -3600s / `GOLD` -1200s / `SILVER` -300s / `NORMAL` 0）
 - WebSocket 跨实例广播：`cs:ws:broadcast`（已落地：`RedisKeyConstant.CS_WS_BROADCAST` + `CsWsRedisBroadcaster` + `RedisMessageListenerContainer`，发布/订阅 `CsWsBroadcastEnvelope { targetType: CUSTOMER|AGENT|ALL_AGENTS, targetUuid, frame }`）
+- 工单 SLA 定时巡检分布式锁：`lock:jobs:cs-ticket-sla`（已落地：`RedisKeyConstant.LOCK_JOBS_CS_TICKET_SLA` + `Jobs#inspectCsTicketSla` + `CsTicketSlaJobHook` SPI）
 
 ### 2.6 WebSocket 事件协议（Phase 4 已冻结 v1.0）
 - **连接端点与握手鉴权**：
@@ -329,6 +338,8 @@
   - `COPILOT_SUGGESTION`：`{ sessionUuid, triggerMessageUuid, summary, suggestions: [{ reply, tag, confidence, refSources }], usedFastModel, generatedAt }`
   - `QUEUE_UPDATED`（广播全体在线坐席）：`{ skillGroup, sessionUuid, action: "ENQUEUED"|"CLAIMED"|"CANCELLED"|"CLOSED", queueLength }`
   - `AGENT_STATUS_UPDATED`：`CsAgentProfileResp`
+  - `TICKET_UPDATED`（Phase 5 新增）：`{ eventType, message, ticket: CsTicketResp }`（工单创建/指派/状态变更/客服回复实时通知买家与处理坐席）
+  - `TICKET_SLA_ALERT`（Phase 5 新增，推送处理坐席并广播全体在线坐席）：`{ alertType: "SLA_WARNING"|"SLA_BREACHED", message, ticket: CsTicketResp }`
   - `TYPING`：`{ sessionUuid, senderType: "CUSTOMER"|"AGENT", senderUuid, isTyping }`
   - `ERROR`：`{ code, message }`
 - **上行事件（Client -> Server）**：
@@ -527,7 +538,27 @@
   4. 存量 `adi_draw*` 表与 `FileGcMapper.xml` 仍保持不动，留待 Phase 5 收尾统一提供并执行清理脚本。
 
 ### Phase 5 交接日志
-- **状态**：`TODO`
-- **关键改动摘要**：待填写
-- **存量表清理脚本说明与执行状态**：待填写
-- **全链路验收结果**：待填写
+- **状态**：`DONE`
+- **关键改动摘要**：
+  1. **工单闭环系统与 SLA 巡检（`adi-common` + `adi-cs` + `adi-chat` + `adi-admin` + `admin-web` + `user-web`）**：
+     - 新增幂等迁移脚本 `server/db_migration/025_cs_ticket_tables.sql`（已同步 `all_ddl.sql`），创建 `cs_ticket`、`cs_ticket_log` 与 3 条演示工单/时间线日志；在 `adi-cs` 落地 `CsTicketStatusEnum`（严格校验 `OPEN -> ASSIGNED -> IN_PROGRESS -> PENDING_CUSTOMER -> RESOLVED -> CLOSED` 状态机）、`CsTicketCategoryEnum`、`CsTicketPriorityEnum`（P1=2h / P2=8h / P3=24h / P4=48h SLA）、`CsTicketSourceEnum` 及全套 UUID-only DTO 与 `CsTicketService`。
+     - 打通 3 大建单入口：① 买家离线/排队超时留言建单（`CsTicketController` `/cs/api/tickets/**` + `user-web` 排队横幅「留言建工单」与模拟商城抽屉弹窗）；② AI 复杂售后自动引导与升级建单（`CsHybridOrchestrator` 在 L4 `suggestTicket=true` 注入预填工单卡片，且 `CsActionConfirmService` 在高风险/大额售后确认提交时自动创建 `AI_ESCALATION` 工单并带入破损证据图）；③ 坐席工作台一键转工单（升级 `CsAgentWorkbenchService#createTicketDraft` 正式落库 `cs_ticket` 并自动收集关联会话图片附件）。
+     - 在 `adi-common` 新增 `CsTicketSlaJobHook` SPI 与 `RedisKeyConstant.LOCK_JOBS_CS_TICKET_SLA`，复用 `Jobs.java` 的 `@DistributeLock` + `@Scheduled(fixedDelay = 60_000)` 定时执行 SLA 超时/临期（≤30 分钟）巡检并广播 `TICKET_SLA_ALERT`；工单创建、指派、状态变更与进展回复实时写入 `SYSTEM_EVENT` 消息卡片并通过 `CsWsRedisBroadcaster` 回推 `TICKET_UPDATED` + `MSG_NEW` 至买家端。
+     - `admin-web` 上线工单管理中心（`router/modules/csTicket.ts`、`api/csTicket.ts`、`views/cs-ticket/index.vue`），支持 KPI/SLA 告警条、多维检索、新建/指派/状态流转/回复抽屉与时间线；`user-web` 模拟商城抽屉（`StorefrontDrawer.vue`）上线「我的工单」列表、状态与 SLA 展示、展开处理进展时间线与买家补充回复，聊天窗口（`CsChatWindow.vue` + `CsRichCard.vue`）实时渲染工单进展卡片并响应 `TICKET_UPDATED`。
+  2. **客服运营监控大盘与质检知识飞轮（`adi-cs` + `adi-admin` + `admin-web`）**：
+     - 在 `LLMCallRecordSourceType` 新增 `CS_CHAT(8)` 并在 `CsModelResolver` 接入异步调用埋点；落地 `CsAnalyticsService` 与 `AdminCsAnalyticsController`（`GET /admin/cs/analytics/overview`），聚合 `cs_session`、`cs_session_transfer_log`、`cs_ticket` 与 `adi_llm_call_record` 计算会话总量、AI 独立解决率、转人工率、FRT、AHT、CSAT 1~5 星分布、工单 SLA 达标率、单会话 Token 消耗与成本及每日趋势；全面升级 `admin-web/src/views/dashboard/console/console.vue` 为基于 **ECharts 5.5** 的可视化运营大盘。
+     - 落地 `CsQualityInspectionService` 与 `AdminCsQualityController`（`/admin/cs/quality/**`），支持按差评（CSAT≤2）、点踩（DISLIKE）、低置信度（<0.55）、未命中知识库筛选历史会话与对话复盘，自动聚类高频未命中/差评买家问题 Top N；实现**一键沉淀 FAQ**（`POST /admin/cs/quality/promote-faq`），复用 `DocumentSegmentManageService#saveOrUpdateQuestion` 写入指定知识库 QA 文档并自动触发向量索引，同时支持 `admin-web` 质检飞轮页（`views/cs-quality/index.vue`）与坐席工作台（`views/agent-workbench/index.vue`）一键反哺知识库。
+  3. **部署配置、集成测试、冗余表清理脚本与文档收尾**：
+     - 更新 `docker/nginx/nginx.conf`（增加 `map $http_upgrade $connection_upgrade`、`/ws/` 与 `/api/ws/` WebSocket Upgrade 及 3600s 长连接超时、SSE 与 30MB 上传配置）与 `docker/docker-compose.yml`（增加 Redis healthcheck、重启策略及可选 Rerank/短期记忆环境变量）。
+     - 新增 Phase 5 完整测试矩阵：`CsTicketLifecycleAndSlaTest`、`CsAnalyticsAndFlywheelTest`、`CsEndToEndCoreFlowIntegrationTest`、`AdminPhase5ControllersRbacTest`。
+     - 编写独立存量表清理脚本 `server/db_migration/999_cleanup_legacy_draw_tables.sql`（附完整 `pg_dump` 备份命令、只读 Pre-flight 核查 SQL 及事务安全清理），并从 `FileGcMapper.xml` 彻底移除全部 4 路 `adi_draw` 历史引用（同步更新 `FileGcMapperSqlTest`）。
+     - 全面更新根目录 `README.zh-CN.md` 反映电商智能客服平台定位、能力全景、数据库迁移 `020`~`025`、本地/Docker 快速启动、预置演示账号/测试买家速查与 `embed.js` 嵌入示例。
+- **存量表清理脚本说明与执行状态**：
+  - 清理脚本路径：`server/db_migration/999_cleanup_legacy_draw_tables.sql`（不纳入自动初始化，按需人工备份后手动执行）。
+  - 代码层引用确认：全仓 `server/`（排除 `target/` 与 `db_migration/`）已实现 **0 运行时 `adi_draw` 引用**（`FileGcMapper.xml` 已清理并通过 `FileGcMapperSqlTest` 校验）。
+  - 执行状态：当前环境未启动本地 Docker Postgres 实例，脚本已提供完整备份步骤与幂等 SQL，运维/验收环境确认无需保留旧文生图历史数据后可直接按脚本头部指引备份并执行。
+- **全链路验收结果**：
+  - `cd server && mvn -B -ntp test`：PASS（7 模块全绿：`adi-common` 255、`adi-ecommerce` 7、`adi-cs` 51、`adi-admin` 7、`adi-bootstrap` 1，合计 **321 tests**，0 failures / 0 errors / 0 skipped）。
+  - `cd user-web && pnpm run type-check && pnpm lint`：PASS（0 errors / 0 warnings），且 `pnpm run build-only` 5.15s 生产打包成功。
+  - `cd admin-web && pnpm lint && pnpm run type-check`：PASS（0 errors / 0 warnings），且 `pnpm build` 生产打包成功。
+  - `PLAN.md` Phase 0~5 全部验收标准逐项核对通过，电商智能客服系统改造全链路圆满收官。

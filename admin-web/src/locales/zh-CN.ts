@@ -668,6 +668,8 @@ export default {
     toolsAndMcp: '工具与MCP管理',
     csBotCenter: '客服机器人配置',
     agentWorkbench: '人工坐席工作台',
+    csTicketCenter: '工单管理中心',
+    csQualityCenter: '会话质检与知识飞轮',
     systemSettings: '系统设置',
     storageConfig: '存储配置',
     asrConfig: 'ASR语音识别配置',
@@ -691,7 +693,7 @@ export default {
   fileCleanup: {
     intro: '列表中展示的文件不是全量文件，而是系统经过引用检查后已判定为无引用的文件：',
     introPoint1: '上传已超过保护期',
-    introPoint2: '当前没有任何聊天消息、画图记录、知识库文档、工作流在引用',
+    introPoint2: '当前没有任何聊天消息、客服附件、知识库文档、工作流在引用',
     introPoint3: '正在使用中的文件不会出现在这里',
     introPoint4: '真正删除时系统会再做一次确认',
     open: '打开',

@@ -148,6 +148,8 @@ public class RedisKeyConstant {
 
     public static final String LOCK_JOBS_FILE_GC = "lock:jobs:file-gc";
 
+    public static final String LOCK_JOBS_CS_TICKET_SLA = "lock:jobs:cs-ticket-sla";
+
     /**
      * 短期会话记忆（Key: cs:memory:{sessionUuid}，TTL 默认 24h）
      */

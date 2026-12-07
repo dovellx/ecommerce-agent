@@ -678,6 +678,8 @@ export default {
     toolsAndMcp: 'Tools & MCP',
     csBotCenter: 'CS Bot Config Center',
     agentWorkbench: 'Agent Workbench',
+    csTicketCenter: 'Ticket Center',
+    csQualityCenter: 'QA & Knowledge Flywheel',
     systemSettings: 'System Settings',
     storageConfig: 'Storage Configuration',
     asrConfig: 'ASR (Speech Recognition)',

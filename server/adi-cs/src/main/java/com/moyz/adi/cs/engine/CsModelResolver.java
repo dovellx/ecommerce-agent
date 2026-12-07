@@ -2,8 +2,12 @@ package com.moyz.adi.cs.engine;
 
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.entity.AiModel;
+import com.moyz.adi.common.entity.LLMCallRecord;
+import com.moyz.adi.common.enums.LLMCallRecordSourceType;
 import com.moyz.adi.common.helper.LLMContext;
 import com.moyz.adi.common.languagemodel.AbstractLLMService;
+import com.moyz.adi.common.service.LLMCallRecordService;
+import com.moyz.adi.common.util.UuidUtil;
 import com.moyz.adi.common.vo.ChatModelBuilderProperties;
 import com.moyz.adi.cs.entity.CsBot;
 import dev.langchain4j.data.message.ChatMessage;
@@ -11,9 +15,13 @@ import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.output.TokenUsage;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +39,9 @@ import java.util.Optional;
 @Slf4j
 @Component
 public class CsModelResolver {
+
+    @Resource
+    private LLMCallRecordService llmCallRecordService;
 
     public Optional<AbstractLLMService> resolveFastModel(CsBot bot) {
         if (bot != null && bot.getFastModelId() != null && bot.getFastModelId() > 0) {
@@ -126,7 +137,9 @@ public class CsModelResolver {
             messages.add(SystemMessage.from(sys.toString()));
             messages.add(UserMessage.from(user.toString()));
 
+            long callStart = System.currentTimeMillis();
             ChatResponse response = chatModel.chat(messages);
+            recordLlmCallSafely(modelOpt.get(), response, System.currentTimeMillis() - callStart);
             if (response != null && response.aiMessage() != null && StringUtils.isNotBlank(response.aiMessage().text())) {
                 return response.aiMessage().text().trim();
             }
@@ -134,5 +147,28 @@ public class CsModelResolver {
             log.warn("Main LLM grounded generation failed, using deterministic fallback: {}", e.getMessage());
         }
         return fallbackReply;
+    }
+
+    private void recordLlmCallSafely(AbstractLLMService llmService, ChatResponse response, long durationMs) {
+        if (llmCallRecordService == null || response == null || llmService == null || llmService.getAiModel() == null) {
+            return;
+        }
+        try {
+            TokenUsage usage = response.tokenUsage();
+            LLMCallRecord record = new LLMCallRecord();
+            record.setUuid(UuidUtil.createShort());
+            record.setSourceType(LLMCallRecordSourceType.CS_CHAT.getValue());
+            record.setSourceId(0L);
+            record.setUserId(0L);
+            record.setModelPlatform(StringUtils.defaultString(llmService.getAiModel().getPlatform()));
+            record.setModelName(StringUtils.defaultString(llmService.getAiModel().getName()));
+            record.setInputTokens(usage != null && usage.inputTokenCount() != null ? usage.inputTokenCount() : 0);
+            record.setOutputTokens(usage != null && usage.outputTokenCount() != null ? usage.outputTokenCount() : 0);
+            record.setDuration((int) Math.max(1L, durationMs));
+            record.setRequestTime(LocalDateTime.now());
+            llmCallRecordService.saveAsync(record);
+        } catch (Exception e) {
+            log.debug("Skipped async LLMCallRecord persistence for CS chat: {}", e.getMessage());
+        }
     }
 }

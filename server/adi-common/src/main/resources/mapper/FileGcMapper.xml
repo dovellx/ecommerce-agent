@@ -5,14 +5,12 @@
     <!--
       Reference recount across all business tables, live records only.
       Scan surface:
-      - adi_draw: ref_image_uuids, generated_images, original_image, mask_image
       - adi_character_message: attachments, audio_uuid
       - adi_workflow_runtime and its nodes: type=4 file lists in input/output
       - adi_document.source_file_id, adi_knowledge_base_message.source_file_ids
       Workflow URL values are reduced to the uuid in the last path segment.
       jsonb paths use jsonb_typeof; never the ? operator (JDBC placeholder).
       全业务表引用实查，仅统计未删除记录。扫描面：
-      - adi_draw：ref_image_uuids、generated_images、original_image、mask_image
       - adi_character_message：attachments、audio_uuid
       - 工作流运行与其节点：input/output 中 type=4 的文件列表
       - adi_document.source_file_id、adi_knowledge_base_message.source_file_ids
@@ -22,40 +20,6 @@
     <select id="countRefs" resultType="com.moyz.adi.common.dto.FileRefCountDto">
         select t.fileUuid as fileUuid, sum(t.cnt) as total
         from (
-        select je.value as fileUuid, count(*) as cnt
-        from adi_draw d,
-             jsonb_array_elements_text(
-                 case when jsonb_typeof(d.dynamic_params -&gt; 'ref_image_uuids') = 'array'
-                      then d.dynamic_params -&gt; 'ref_image_uuids' else '[]'::jsonb end) je
-        where d.is_deleted = false
-          and je.value in
-        <foreach collection="uuids" item="uuid" open="(" separator="," close=")">#{uuid}</foreach>
-        group by je.value
-        union all
-        select u.uuid as fileUuid, count(*) as cnt
-        from adi_draw d, unnest(string_to_array(d.generated_images, ',')) u(uuid)
-        where d.is_deleted = false
-          and d.generated_images &lt;&gt; ''
-          and u.uuid in
-        <foreach collection="uuids" item="uuid" open="(" separator="," close=")">#{uuid}</foreach>
-        group by u.uuid
-        union all
-        select d.original_image as fileUuid, count(*) as cnt
-        from adi_draw d
-        where d.is_deleted = false
-          and d.original_image &lt;&gt; ''
-          and d.original_image in
-        <foreach collection="uuids" item="uuid" open="(" separator="," close=")">#{uuid}</foreach>
-        group by d.original_image
-        union all
-        select d.mask_image as fileUuid, count(*) as cnt
-        from adi_draw d
-        where d.is_deleted = false
-          and d.mask_image &lt;&gt; ''
-          and d.mask_image in
-        <foreach collection="uuids" item="uuid" open="(" separator="," close=")">#{uuid}</foreach>
-        group by d.mask_image
-        union all
         select u.uuid as fileUuid, count(*) as cnt
         from adi_character_message m, unnest(string_to_array(m.attachments, ',')) u(uuid)
         where m.is_deleted = false

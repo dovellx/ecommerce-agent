@@ -409,6 +409,19 @@ public class CsHybridOrchestrator {
             data.set("triggeredRules", rulesArr);
             data.put("confidenceScore", pipelineResult.getConfidenceScore());
             data.put("consecutiveDislikes", postCheck.getConsecutiveDislikes());
+            if (postCheck.isSuggestTicket()) {
+                String suggestedCategory = "LOGISTICS_EXCEPTION".equals(postCheck.getHandoffReason()) ? "LOGISTICS"
+                        : (intent == CsIntentEnum.AFTER_SALE ? "REFUND" : "OTHER");
+                String suggestedPriority = "HIGH_RISK_AFTER_SALE".equals(postCheck.getHandoffReason())
+                        || "LOGISTICS_EXCEPTION".equals(postCheck.getHandoffReason()) ? "P1" : "P2";
+                data.put("suggestedTicketCategory", suggestedCategory);
+                data.put("suggestedTicketPriority", suggestedPriority);
+                data.put("suggestedTicketTitle", StringUtils.isNotBlank(ctx.getContextOrderNo())
+                        ? "订单 " + ctx.getContextOrderNo() + " 复杂售后/异常跟进"
+                        : "AI 复杂问题专席跟进工单");
+                data.put("orderNo", StringUtils.defaultString(ctx.getContextOrderNo()));
+                data.put("suggestedTicketDescription", StringUtils.abbreviate(ctx.getUserMessage(), 300));
+            }
 
             ObjectNode handoffCard = CsCardPayloadBuilder.buildSystemEventCard(
                     "HANDOFF_SUGGESTED",

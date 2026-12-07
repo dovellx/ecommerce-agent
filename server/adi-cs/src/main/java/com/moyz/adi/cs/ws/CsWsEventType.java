@@ -21,6 +21,8 @@ public final class CsWsEventType {
     public static final String COPILOT_SUGGESTION = "COPILOT_SUGGESTION";
     public static final String QUEUE_UPDATED = "QUEUE_UPDATED";
     public static final String AGENT_STATUS_UPDATED = "AGENT_STATUS_UPDATED";
+    public static final String TICKET_UPDATED = "TICKET_UPDATED";
+    public static final String TICKET_SLA_ALERT = "TICKET_SLA_ALERT";
     public static final String ERROR = "ERROR";
 
     // ==================== 上行事件（Client -> Server） ====================

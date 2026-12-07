@@ -37,8 +37,8 @@ class FileGcMapperSqlTest {
     @Test
     void countRefsCoversTheFullScanSurface() throws Exception {
         String sql = prepare(statement("countRefs"));
-        assertEquals(11, count(sql, "union all"), "reference source count");
-        assertTrue(sql.contains("adi_draw"), "draw table missing");
+        assertEquals(7, count(sql, "union all"), "reference source count");
+        assertTrue(!sql.contains("adi_draw"), "legacy draw table reference must be removed before cleanup");
         assertTrue(sql.contains("adi_character_message"), "message table missing");
         assertTrue(sql.contains("adi_workflow_runtime"), "runtime table missing");
         assertTrue(sql.contains("adi_workflow_runtime_node"), "runtime node table missing");
@@ -54,13 +54,13 @@ class FileGcMapperSqlTest {
     @Test
     void countRefsCountsLiveRecordsOnly() throws Exception {
         String sql = prepare(statement("countRefs"));
-        assertEquals(14, count(sql, "is_deleted = false"), "live-record filters");
+        assertEquals(10, count(sql, "is_deleted = false"), "live-record filters");
     }
 
     @Test
     void workflowExtractionStaysStructural() throws Exception {
         String sql = prepare(statement("countRefs"));
-        assertEquals(9, count(sql, "jsonb_typeof"), "jsonb_typeof guards (4 inner value guards + 4 top-level object guards + 1 draw array guard)");
+        assertEquals(8, count(sql, "jsonb_typeof"), "jsonb_typeof guards (4 inner value guards + 4 top-level object guards)");
         assertEquals(4, count(sql, "->> 'type' = '4'"), "string-compared type checks");
         assertEquals(8, count(sql, "regexp_replace"), "URL normalizations");
         assertEquals(2, count(sql, "exists (select 1 from adi_workflow_runtime"), "node-to-runtime joins");

@@ -269,6 +269,15 @@
                     {{ msg.senderType === 'AGENT' ? '人工坐席' : 'AI 客服' }}
                   </n-tag>
                   <span>{{ formatShortTime(msg.createTime) }}</span>
+                  <n-button
+                    v-if="msg.senderType === 'AGENT' && msg.msgType === 'TEXT'"
+                    size="tiny"
+                    text
+                    type="primary"
+                    @click="promoteAgentReplyToFaq(msg)"
+                  >
+                    沉淀 FAQ
+                  </n-button>
                 </div>
                 <div
                   class="rounded-lg px-3 py-2 shadow-2xs"
@@ -779,6 +788,7 @@
     CsMessageDto,
     CsQuickReplyDto,
   } from '@/api/agentWorkbench'
+  import { promoteQuestionToFaq } from '@/api/csAnalytics'
   import { useUserStore } from '@/store/modules/user'
   import { RoleEnum } from '@/enums/roleEnum'
   import CsMessageCard from './components/CsMessageCard.vue'
@@ -1262,13 +1272,42 @@
       const res = await agentApi.createTicketDraft(selectedSessionUuid.value, { ...ticketForm })
       if (res?.success && res.data) {
         appendMessageUnique(res.data)
-        message.success('已创建跟进工单并通知买家')
+        message.success('已正式创建工单（自动带入会话附件）并通知买家')
         showTicketModal.value = false
       } else {
         message.error(res?.message || '建单失败')
       }
     } finally {
       ticketSubmitting.value = false
+    }
+  }
+
+  async function promoteAgentReplyToFaq(agentMsg: CsMessageDto) {
+    const idx = messages.value.findIndex((m) => m.uuid === agentMsg.uuid)
+    let question = ''
+    for (let i = idx - 1; i >= 0; i--) {
+      const prev = messages.value[i]
+      if (prev?.senderType === 'CUSTOMER' && prev?.msgType === 'TEXT' && prev?.content) {
+        question = prev.content
+        break
+      }
+    }
+    if (!question) {
+      message.warning('未找到对应的买家文本提问，请前往「会话质检与知识飞轮」手动沉淀')
+      return
+    }
+    try {
+      const res: any = await promoteQuestionToFaq({
+        question,
+        answer: agentMsg.content,
+        sourceSessionUuid: selectedSessionUuid.value || undefined,
+        sourceMessageUuid: agentMsg.uuid,
+      })
+      if (res?.data) {
+        message.success(res.data.message || '已一键沉淀至 FAQ 知识库并触发向量索引')
+      }
+    } catch {
+      message.error('沉淀 FAQ 失败')
     }
   }
 
@@ -1459,6 +1498,10 @@
             copilotSuggestions.value = data.suggestions
           }
         }
+        break
+      }
+      case 'TICKET_SLA_ALERT': {
+        message.warning(data.message || '收到一条工单 SLA 预警，请前往工单管理中心及时处理')
         break
       }
       case 'SESSION_ASSIGNED':
