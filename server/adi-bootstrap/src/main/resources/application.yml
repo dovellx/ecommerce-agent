@@ -17,6 +17,10 @@ spring:
   jackson:
     date-format: "yyyy-MM-dd HH:mm:ss"
     time-zone: "GMT+8"
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      fail-fast: false
   cache:
     type: redis
     redis:
@@ -64,6 +68,14 @@ adi:
     # Using the default key will fail on startup, please replace with your own key (16-char string) or pass via environment variable ADI_ENCRYPT_AES_KEY
     # 使用默认密钥启动会失败，请先替换为自己的密钥(长度为16的字符串)，或通过环境变量 ADI_ENCRYPT_AES_KEY 传入
     aes-key: ${ADI_ENCRYPT_AES_KEY:Ap9da0CopbjiKGc1}
+  cs:
+    memory:
+      extract:
+        # async keeps the in-process handoff. Set kafka only after the broker path is accepted.
+        transport: ${ADI_CS_MEMORY_EXTRACT_TRANSPORT:async}
+        concurrency: ${ADI_CS_MEMORY_EXTRACT_CONCURRENCY:2}
+        retry-interval-ms: ${ADI_CS_MEMORY_EXTRACT_RETRY_INTERVAL_MS:1000}
+        retry-max-attempts: ${ADI_CS_MEMORY_EXTRACT_RETRY_MAX_ATTEMPTS:3}
 
 local:
   base-data-path: ${ADI_LOCAL_BASE_DATA_PATH:/data/aideepin}

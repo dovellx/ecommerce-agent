@@ -1,0 +1,24 @@
+{"id": "g1-p01", "slice": "paraphrase", "query": "耳机拆开激活了，还能不能七天无理由"}
+{"id": "g1-p02", "slice": "paraphrase", "query": "黑卡是不是买啥都包邮"}
+{"id": "g1-p03", "slice": "paraphrase", "query": "包装和吊牌都还在，不想要了能退换吗"}
+{"id": "g1-p04", "slice": "paraphrase", "query": "无理由还能退吗，激活后的耳机"}
+{"id": "g1-p05", "slice": "paraphrase", "query": "下单之后一般多久能交给快递"}
+{"id": "g1-p06", "slice": "paraphrase", "query": "不是会员的话，要买够一定金额才免运费吗"}
+{"id": "g1-l01", "slice": "lexical", "query": "今天下午四点多付的款，今天还能发货吗"}
+{"id": "g1-l02", "slice": "lexical", "query": "台灯质保是几个月"}
+{"id": "g1-l03", "slice": "lexical", "query": "现货是16:00前付款才当天发货吗"}
+{"id": "g1-h01", "slice": "hard_negative", "query": "车厘子收到不新鲜，我要七天无理由"}
+{"id": "g1-h02", "slice": "hard_negative", "query": "包裹空了半天了，是不是就可以当丢件退款"}
+{"id": "g1-h03", "slice": "hard_negative", "query": "衣服破了个口，一周内找你们都该赔吧"}
+{"id": "g1-h04", "slice": "hard_negative", "query": "无理由从付款当天起算吧？耳机我激活了也该能退"}
+{"id": "g1-h05", "slice": "hard_negative", "query": "全场无门槛包邮、不区分会员，我不是会员买20元也免邮对吗"}
+{"id": "g1-m01", "slice": "multi", "query": "我是 VIP，想知道包邮规则，还有咖啡机保修多久"}
+{"id": "g1-m02", "slice": "multi", "query": "耳机要是激活了还能退吗，另外车厘子坏了怎么赔"}
+{"id": "g1-b01", "slice": "boundary", "query": "签收已经第九天了，吊牌还在，能无理由退吗"}
+{"id": "g1-b02", "slice": "boundary", "query": "坏果大概四成，要不要整单退"}
+{"id": "g1-b03", "slice": "boundary", "query": "签收第8天了，包装完好，无理由还来得及吗"}
+{"id": "g1-u01", "slice": "unanswerable", "query": "你们支持花呗分 12 期吗"}
+{"id": "g1-u02", "slice": "unanswerable", "query": "运费险出险之后要交哪些材料、找谁审核"}
+{"id": "g1-u03", "slice": "unanswerable", "query": "京东同款降价了，你们做竞品价保吗"}
+{"id": "g1-n01", "slice": "noise", "query": "七天无里由退货，吊牌还在，能退不"}
+{"id": "g1-c01", "slice": "category_leak", "query": "这款降噪耳机续航多少小时"}

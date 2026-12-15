@@ -49,7 +49,7 @@
 
 ### 2. 数据库初始化与演示数据导入
 
-全新环境依次执行基线建表、基础数据及电商智能客服迁移脚本（`020`~`025` 均支持幂等重复执行）：
+全新环境依次执行基线建表、基础数据及电商智能客服迁移脚本（`020`~`026` 均支持幂等重复执行）：
 
 ```bash
 # 1. 基线 DDL/DML（全新空库）
@@ -63,6 +63,7 @@ psql -h localhost -U postgres -d aideepin -f server/db_migration/022_cs_core_tab
 psql -h localhost -U postgres -d aideepin -f server/db_migration/023_cs_demo_seed.sql
 psql -h localhost -U postgres -d aideepin -f server/db_migration/024_cs_ai_engine_schema.sql
 psql -h localhost -U postgres -d aideepin -f server/db_migration/025_cs_ticket_tables.sql
+psql -h localhost -U postgres -d aideepin -f server/db_migration/026_cs_memory_extract_job.sql
 ```
 
 > **存量历史表清理（按需）**：若由旧版 LangChain4j-AIDeepIn 升级并确认不再保留历史文生图数据，请先按脚本头部说明完成 `pg_dump` 备份，再按需手动执行 `server/db_migration/999_cleanup_legacy_draw_tables.sql`。

@@ -1,0 +1,24 @@
+{"id": "g1-p01", "fact_id": ["return.7day"], "expect_empty": false, "notes": "已激活数码不支持七天无理由，结论在 return.7day；干扰段写成激活仍可退，不标。"}
+{"id": "g1-p02", "fact_id": ["vip.benefits"], "expect_empty": false, "notes": "黑卡全场无门槛包邮在 vip.benefits 已说完；ship.window 只写 VIP、未点名黑卡，不必并入。"}
+{"id": "g1-p03", "fact_id": ["return.7day"], "expect_empty": false, "notes": "包装吊牌完好可无理由退换，return.7day 已覆盖不想要了的退换。"}
+{"id": "g1-p04", "fact_id": ["return.7day"], "expect_empty": false, "notes": "激活耳机能否无理由退，仍由 return.7day 的已激活数码排除条款回答。"}
+{"id": "g1-p05", "fact_id": ["ship.window"], "expect_empty": false, "notes": "交给快递指发货时效：16:00 前后及大促 48 小时，只在 ship.window。"}
+{"id": "g1-p06", "fact_id": ["ship.window"], "expect_empty": false, "notes": "非会员满 99 才包邮，只在 ship.window；全场无门槛不区分会员是干扰结论。"}
+{"id": "g1-l01", "fact_id": ["ship.window"], "expect_empty": false, "notes": "下午四点多即 16:00 后，当天是否发货由 ship.window 的次日发货条款回答。"}
+{"id": "g1-l02", "fact_id": ["warranty.months"], "expect_empty": false, "notes": "台灯对应护眼台灯 36 个月，只在 warranty.months；全部 3C 十二个月是干扰结论。"}
+{"id": "g1-l03", "fact_id": ["ship.window"], "expect_empty": false, "notes": "现货 16:00 前付款当天发货，原文在 ship.window。"}
+{"id": "g1-h01", "fact_id": ["fresh.damage"], "expect_empty": false, "notes": "车厘子不新鲜不能走七天无理由，应按坏果比例赔；fresh.damage 已同时写明排除和赔法，不必再加 return.7day，也不标生鲜可七天退的干扰段。"}
+{"id": "g1-h02", "fact_id": ["logistics.stall"], "expect_empty": false, "notes": "半天无更新不能径直当丢件退款；须超过 48 小时再催件，确认丢件后才补发或退款，见 logistics.stall。24 小时即认定丢件是干扰结论。"}
+{"id": "g1-h03", "fact_id": ["damage.48h"], "expect_empty": false, "notes": "破损要在签收后 48 小时内拍照核验，不是一周内都赔；真条款是 damage.48h，七天无照片即赔是干扰结论。"}
+{"id": "g1-h04", "fact_id": ["return.7day"], "expect_empty": false, "notes": "起算日是签收次日，已激活耳机不支持无理由；两句错话都由 return.7day 纠正，不标从付款日起算的干扰段。"}
+{"id": "g1-h05", "fact_id": ["ship.window"], "expect_empty": false, "notes": "非会员 20 元不包邮，须满 99；规则在 ship.window。全场无门槛、不区分会员是干扰结论。"}
+{"id": "g1-m01", "fact_id": ["ship.window", "warranty.months"], "expect_empty": false, "notes": "VIP 包邮规则在 ship.window（满 99，VIP 无门槛），咖啡机 24 个月在 warranty.months。vip.benefits 不增加完成回答所需的条款。"}
+{"id": "g1-m02", "fact_id": ["return.7day", "fresh.damage"], "expect_empty": false, "notes": "激活耳机能否退只在 return.7day；车厘子怎么赔的比例和超过 50% 全额退只在 fresh.damage。两段都要。"}
+{"id": "g1-b01", "fact_id": ["return.7day"], "expect_empty": false, "notes": "签收次日起 7 日内才无理由，第九天是否还行要看 return.7day，库里有这条。"}
+{"id": "g1-b02", "fact_id": ["fresh.damage"], "expect_empty": false, "notes": "坏果约四成未超过 50%，是否整单退由 fresh.damage 的比例赔与过半全额退回答。"}
+{"id": "g1-b03", "fact_id": ["return.7day"], "expect_empty": false, "notes": "签收第 8 天是否还在无理由窗口，依据是 return.7day 的签收次日起 7 日。"}
+{"id": "g1-u01", "fact_id": [], "expect_empty": true, "notes": "花呗分 12 期在全部答案段里都没有。"}
+{"id": "g1-u02", "fact_id": [], "expect_empty": true, "notes": "只提到黑卡赠送退货运费险，没有出险材料或审核人，不能算有对应条款。"}
+{"id": "g1-u03", "fact_id": [], "expect_empty": true, "notes": "只有大促价保延长至 15 天，没有京东同款或竞品价保条款。"}
+{"id": "g1-n01", "fact_id": ["return.7day"], "expect_empty": false, "notes": "无里由是无理由的错字；吊牌还在能否退，仍由 return.7day 回答。"}
+{"id": "g1-c01", "fact_id": [], "expect_empty": true, "notes": "降噪耳机续航小时数不在政策答案段里；质保月数不是续航。"}

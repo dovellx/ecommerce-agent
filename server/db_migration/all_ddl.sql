@@ -37,7 +37,7 @@ CREATE SCHEMA public;
 -- Graph Provenance & Index Task   adi_document_graph_vertex, adi_document_graph_edge, adi_index_task
 -- Simulated E-Commerce Domain     ec_product, ec_product_sku, ec_order, ec_order_item, ec_logistics, ec_after_sale
 -- Customer Service Core Domain    cs_bot, cs_customer, cs_session, cs_message, cs_agent_profile,
---                                 cs_quick_reply, cs_session_transfer_log
+--                                 cs_quick_reply, cs_session_transfer_log, cs_memory_extract_job
 
 -- ============================================================
 -- Common: update_time trigger function
@@ -2170,3 +2170,36 @@ CREATE TRIGGER trigger_cs_ticket_log_update_time
     ON cs_ticket_log
     FOR EACH ROW
 EXECUTE PROCEDURE update_modified_column();
+
+-- Buyer long-term memory extraction job. Shared by the in-process async path and Kafka.
+CREATE TABLE IF NOT EXISTS cs_memory_extract_job
+(
+    id                bigserial primary key,
+    uuid              varchar(32)  default ''                not null,
+    source_msg_id     bigint                                 not null,
+    customer_id       bigint       default 0                 not null,
+    bot_id            bigint       default 0                 not null,
+    status            varchar(16)  default 'RECEIVED'        not null,
+    extract_json      text         default ''                not null,
+    actions_json      text         default ''                not null,
+    semantic_applied  boolean      default false             not null,
+    error_msg         varchar(1000) default ''               not null,
+    create_time       timestamp    default CURRENT_TIMESTAMP not null,
+    update_time       timestamp    default CURRENT_TIMESTAMP not null,
+    is_deleted        boolean      default false             not null,
+    CONSTRAINT uk_cs_memory_extract_job_source_msg UNIQUE (source_msg_id),
+    CONSTRAINT chk_cs_memory_extract_job_status CHECK (status IN ('RECEIVED', 'DONE', 'FAILED'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_cs_memory_extract_job_uuid ON cs_memory_extract_job (uuid);
+CREATE INDEX IF NOT EXISTS idx_cs_memory_extract_job_customer ON cs_memory_extract_job (customer_id, create_time DESC);
+
+CREATE TRIGGER trigger_cs_memory_extract_job_update_time
+    BEFORE UPDATE
+    ON cs_memory_extract_job
+    FOR EACH ROW
+EXECUTE PROCEDURE update_modified_column();
+
+CREATE INDEX IF NOT EXISTS idx_memory_episodic_source_msg
+    ON adi_character_memory_episodic (source_msg_id)
+    WHERE NOT is_deleted;

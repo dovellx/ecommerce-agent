@@ -111,6 +111,35 @@ public class EpisodicMemoryService {
     }
 
     /**
+     * Replace the alive episodic rows of one source message: drop their vectors, soft-delete the rows,
+     * then insert and embed the new set. Safe to run again for the same {@code sourceMsgId}.
+     */
+    public void replaceBySourceMsgId(MemoryScope scope, Long userId, Long sourceMsgId,
+                                     List<ExtractedEpisodicEvent> events, boolean isFreeToken) {
+        if (scope == null || sourceMsgId == null || sourceMsgId <= 0) {
+            return;
+        }
+        List<CharacterMemoryEpisodic> existing = characterMemoryEpisodicService.listAliveBySourceMsgId(sourceMsgId);
+        if (episodicEmbeddingStore != null && CollectionUtils.isNotEmpty(existing)) {
+            List<String> embeddingIds = new ArrayList<>(existing.size());
+            for (CharacterMemoryEpisodic row : existing) {
+                if (StringUtils.isNotBlank(row.getUuid())) {
+                    embeddingIds.add(UuidUtil.toCanonical(row.getUuid()));
+                }
+            }
+            if (!embeddingIds.isEmpty()) {
+                episodicEmbeddingStore.removeAll(embeddingIds);
+            }
+        }
+        characterMemoryEpisodicService.softDeleteBySourceMsgId(sourceMsgId);
+        if (CollectionUtils.isNotEmpty(events)) {
+            batchAdd(scope, userId, sourceMsgId, events, isFreeToken);
+        }
+        log.info("Episodic memory replaced: scope={}, sourceMsgId={}, previous={}, next={}",
+                scope, sourceMsgId, existing.size(), events == null ? 0 : events.size());
+    }
+
+    /**
      * 按作用域向量检索情景记忆（供买家历史交互事件召回使用）。
      */
     public List<CharacterMemoryEpisodic> searchRelevantEvents(MemoryScope scope, String queryText, int maxResults, double minScore) {

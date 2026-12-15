@@ -80,6 +80,33 @@ public class CharacterMemoryEpisodicService extends ServiceImpl<CharacterMemoryE
      * <p>
      * Increment hit counts by memory uuid in batch (soft-deleted rows excluded).
      */
+    /**
+     * Alive episodic rows derived from one source message. Used to replace a buyer turn in place.
+     */
+    public List<CharacterMemoryEpisodic> listAliveBySourceMsgId(Long sourceMsgId) {
+        if (sourceMsgId == null || sourceMsgId <= 0) {
+            return List.of();
+        }
+        return lambdaQuery()
+                .eq(CharacterMemoryEpisodic::getSourceMsgId, sourceMsgId)
+                .eq(CharacterMemoryEpisodic::getIsDeleted, false)
+                .list();
+    }
+
+    /**
+     * Soft-delete every alive episodic row for one source message.
+     */
+    public void softDeleteBySourceMsgId(Long sourceMsgId) {
+        if (sourceMsgId == null || sourceMsgId <= 0) {
+            return;
+        }
+        lambdaUpdate()
+                .set(CharacterMemoryEpisodic::getIsDeleted, true)
+                .eq(CharacterMemoryEpisodic::getSourceMsgId, sourceMsgId)
+                .eq(CharacterMemoryEpisodic::getIsDeleted, false)
+                .update();
+    }
+
     public void incrementHitCountByUuids(List<String> uuids) {
         if (CollectionUtils.isNotEmpty(uuids)) {
             baseMapper.incrementHitCountByUuids(uuids);

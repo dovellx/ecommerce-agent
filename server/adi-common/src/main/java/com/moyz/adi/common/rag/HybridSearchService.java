@@ -175,7 +175,7 @@ public class HybridSearchService {
                         .rerankScore(rerankScore)
                         .build());
             }
-            return results;
+            return collapseBySegment(results, true);
         } catch (Exception e) {
             log.warn("Vector retrieval channel unavailable or failed, falling back to keyword channel: {}", e.getMessage());
             return Collections.emptyList();
@@ -211,8 +211,8 @@ public class HybridSearchService {
         }
         combined.sort(Comparator.comparingDouble((KeywordSearchHit h) -> h.getScore() != null ? h.getScore() : 0.0D).reversed());
 
-        // Deduplicate by segmentUuid keeping highest score
-        Map<String, HybridSearchResult> dedup = new java.util.LinkedHashMap<>();
+        // Same rule as the vector channel: one row per segment, highest score, score order.
+        List<HybridSearchResult> expanded = new ArrayList<>();
         for (KeywordSearchHit hit : combined) {
             if (hit == null || StringUtils.isBlank(hit.getContent())) {
                 continue;
@@ -220,24 +220,67 @@ public class HybridSearchService {
             String key = StringUtils.isNotBlank(hit.getSegmentUuid())
                     ? "seg:" + hit.getSegmentUuid()
                     : "txt:" + StringUtils.defaultString(hit.getKbUuid()) + ":" + hit.getContent().hashCode();
-            HybridSearchResult existing = dedup.get(key);
             double score = hit.getScore() != null ? hit.getScore() : 0.0D;
-            if (existing == null || score > (existing.getKeywordScore() != null ? existing.getKeywordScore() : 0.0D)) {
-                dedup.put(key, HybridSearchResult.builder()
-                        .key(key)
-                        .segmentUuid(hit.getSegmentUuid())
-                        .kbUuid(hit.getKbUuid())
-                        .docUuid(hit.getDocUuid())
-                        .content(hit.getContent())
-                        .matchedQuestion(hit.getMatchedText())
-                        .segmentMode(hit.getSegmentMode())
-                        .retrievalSource("KEYWORD")
-                        .keywordScore(score)
-                        .build());
+            expanded.add(HybridSearchResult.builder()
+                    .key(key)
+                    .segmentUuid(hit.getSegmentUuid())
+                    .kbUuid(hit.getKbUuid())
+                    .docUuid(hit.getDocUuid())
+                    .content(hit.getContent())
+                    .matchedQuestion(hit.getMatchedText())
+                    .segmentMode(hit.getSegmentMode())
+                    .retrievalSource("KEYWORD")
+                    .keywordScore(score)
+                    .build());
+        }
+        List<HybridSearchResult> list = collapseBySegment(expanded, false);
+        return list.size() > candidateLimit ? list.subList(0, candidateLimit) : list;
+    }
+
+    /**
+     * One row per segment. QA mode embeds every question, so one answer can occupy several
+     * raw hits; RRF then sums those hits and a loosely related segment can outrank an exact
+     * question. Keep the highest channel score and rank the collapsed list by that score.
+     * {@code vectorChannel} selects which score is the sort key.
+     */
+    static List<HybridSearchResult> collapseBySegment(List<HybridSearchResult> hits, boolean vectorChannel) {
+        if (hits == null || hits.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<HybridSearchResult> ordered = new ArrayList<>();
+        for (HybridSearchResult hit : hits) {
+            if (hit != null && StringUtils.isNotBlank(hit.getContent())) {
+                ordered.add(hit);
             }
         }
-        List<HybridSearchResult> list = new ArrayList<>(dedup.values());
-        return list.size() > candidateLimit ? list.subList(0, candidateLimit) : list;
+        ordered.sort(Comparator.comparingDouble((HybridSearchResult hit) -> channelScore(hit, vectorChannel)).reversed());
+        Map<String, HybridSearchResult> dedup = new java.util.LinkedHashMap<>();
+        for (HybridSearchResult hit : ordered) {
+            String key = segmentKey(hit);
+            HybridSearchResult existing = dedup.get(key);
+            if (existing == null || channelScore(hit, vectorChannel) > channelScore(existing, vectorChannel)) {
+                if (StringUtils.isBlank(hit.getKey())) {
+                    hit.setKey(key);
+                }
+                dedup.put(key, hit);
+            }
+        }
+        return new ArrayList<>(dedup.values());
+    }
+
+    private static double channelScore(HybridSearchResult hit, boolean vectorChannel) {
+        Double score = vectorChannel ? hit.getVectorScore() : hit.getKeywordScore();
+        return score != null ? score : 0.0D;
+    }
+
+    private static String segmentKey(HybridSearchResult hit) {
+        if (StringUtils.isNotBlank(hit.getSegmentUuid())) {
+            return "seg:" + hit.getSegmentUuid().trim();
+        }
+        if (StringUtils.isNotBlank(hit.getKey())) {
+            return hit.getKey().trim();
+        }
+        return "txt:" + StringUtils.defaultString(hit.getKbUuid()) + ":" + hit.getContent().hashCode();
     }
 
     private List<HybridSearchResult> applyRerank(String queryText, List<HybridSearchResult> fused) {

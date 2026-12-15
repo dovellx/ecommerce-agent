@@ -3,6 +3,7 @@ package com.moyz.adi.common.memory.longterm;
 import com.moyz.adi.common.entity.LLMCallRecord;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.enums.LLMCallRecordSourceType;
+import com.moyz.adi.common.enums.MemoryScopeType;
 import com.moyz.adi.common.helper.LLMContext;
 import com.moyz.adi.common.languagemodel.AbstractLLMService;
 import com.moyz.adi.common.memory.vo.BatchActionMemories;
@@ -25,11 +26,13 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.RESPONSE_FORMAT_TYPE_JSON_OBJECT;
 
@@ -58,9 +61,208 @@ public class LongTermMemoryService {
     private CharacterMemoryInstructionService characterMemoryInstructionService;
     @Resource
     private InstructionMemoryCompressor instructionMemoryCompressor;
+    @Resource
+    private ObjectProvider<MemoryExtractJobStore> extractJobStore;
 
+    /**
+     * Hand the extraction to the shared {@code taskExecutor}. Character chat keeps calling this.
+     * Buyer extraction uses the same entry when {@code adi.cs.memory.extract.transport=async}.
+     */
     @Async
     public void asyncAdd(MemoryAddParam request) {
+        add(request);
+    }
+
+    /**
+     * Synchronous extraction. The Kafka consumer calls this directly and must not wrap it in {@code @Async}.
+     * Buyer turns with {@code skipInstructionExtraction} and a positive {@code sourceMsgId} share
+     * {@code cs_memory_extract_job} with the async path. Character chat leaves the flag false and
+     * keeps the append-only episodic write.
+     */
+    public void add(MemoryAddParam request) {
+        if (useExtractJob(request)) {
+            addWithJob(request);
+            return;
+        }
+        extractOnce(request);
+    }
+
+    private boolean useExtractJob(MemoryAddParam request) {
+        if (!request.isSkipInstructionExtraction()
+                || request.getSourceMsgId() == null
+                || request.getSourceMsgId() <= 0) {
+            return false;
+        }
+        MemoryScope scope = request.resolveSemanticScope();
+        if (scope == null || scope.getScopeId() == null || scope.getScopeId() <= 0) {
+            return false;
+        }
+        return extractJobStore != null && extractJobStore.getIfAvailable() != null;
+    }
+
+    private MemoryExtractJobStore jobStore() {
+        return extractJobStore.getIfAvailable();
+    }
+
+    private void addWithJob(MemoryAddParam request) {
+        long sourceMsgId = request.getSourceMsgId();
+        MemoryScope semanticScope = request.resolveSemanticScope();
+        MemoryExtractJobState state = jobStore().insertReceived(
+                sourceMsgId, semanticScope.getScopeId(), botId(request));
+        if (state.done()) {
+            log.info("Buyer memory extract already done, sourceMsgId={}", sourceMsgId);
+            return;
+        }
+        try {
+            AbstractLLMService llmService = LLMContext.getServiceOrDefault(
+                    request.getModelPlatform(), request.getModelName());
+            ExtractedMemories extracted = ensureExtracted(request, llmService);
+            List<String> facts = memorableFacts(extracted.getSemanticFacts());
+            List<ExtractedEpisodicEvent> episodes = memorableEpisodes(extracted.getEpisodicEvents());
+            if (facts.isEmpty() && episodes.isEmpty()) {
+                jobStore().markDone(sourceMsgId);
+                log.info("No memorable info this round, sourceMsgId={}", sourceMsgId);
+                return;
+            }
+            if (!facts.isEmpty() && semanticScope != null) {
+                ensureSemantic(request, semanticScope, facts, llmService);
+            }
+            finishEpisodic(request, episodes);
+        } catch (RuntimeException ex) {
+            try {
+                jobStore().updateError(sourceMsgId, errorText(ex));
+            } catch (RuntimeException updateEx) {
+                ex.addSuppressed(updateEx);
+            }
+            throw ex;
+        }
+    }
+
+    private ExtractedMemories ensureExtracted(MemoryAddParam request, AbstractLLMService llmService) {
+        MemoryExtractJobState state = reload(request.getSourceMsgId());
+        if (StringUtils.isNotBlank(state.getExtractJson())) {
+            return parseExtractedMemories(state.getExtractJson());
+        }
+        ExtractedMemories extracted = extractFromModel(request, llmService);
+        String json = JsonUtil.toJson(extracted);
+        if (StringUtils.isBlank(json)) {
+            json = JsonUtil.toJson(emptyMemories());
+        }
+        jobStore().saveExtractJsonIfBlank(request.getSourceMsgId(), json);
+        return parseExtractedMemories(reload(request.getSourceMsgId()).getExtractJson());
+    }
+
+    private ExtractedMemories extractFromModel(MemoryAddParam request, AbstractLLMService llmService) {
+        String inputMessage = toInputMessage(request.getUserMessage(), request.getAssistantMessage());
+        long extractionStart = System.currentTimeMillis();
+        ChatResponse response = llmService.chat(buildExtractionRequest(request, inputMessage));
+        recordLlmCall(request, response, LLMCallRecordSourceType.LONG_TERM_MEMORY_EXTRACTION,
+                System.currentTimeMillis() - extractionStart);
+        log.info("Fact extraction response: {}", response.aiMessage().text());
+        String factResponse = AdiStringUtil.removeCodeBlock(response.aiMessage().text());
+        if (StringUtils.isBlank(factResponse)) {
+            log.warn("Unable to extract factual information from this content");
+            return emptyMemories();
+        }
+        return parseExtractedMemories(factResponse);
+    }
+
+    private void ensureSemantic(MemoryAddParam request, MemoryScope scope, List<String> facts,
+                                AbstractLLMService llmService) {
+        long sourceMsgId = request.getSourceMsgId();
+        MemoryExtractJobState state = reload(sourceMsgId);
+        if (state.isSemanticApplied()) {
+            return;
+        }
+        if (StringUtils.isBlank(state.getActionsJson())) {
+            MergeCandidates candidates = semanticMemoryService.searchMergeCandidates(facts, scope);
+            if (candidates == null || candidates.isEmpty()) {
+                log.info("No non-blank fact left to analyze, sourceMsgId={}", sourceMsgId);
+                jobStore().markSemanticApplied(sourceMsgId);
+                return;
+            }
+            String analyzePrompt = LongTermMemoryPrompt.buildBatchUpdatePrompt(candidates.factToOldMemoriesForPrompt);
+            long analysisStart = System.currentTimeMillis();
+            ChatResponse analyzeResp = llmService.chat(buildAnalysisRequest(request, analyzePrompt));
+            recordLlmCall(request, analyzeResp, LLMCallRecordSourceType.LONG_TERM_MEMORY_ANALYSIS,
+                    System.currentTimeMillis() - analysisStart);
+            String resp = analyzeResp.aiMessage().text();
+            log.info("Batch memory analysis response: {}", resp);
+            BatchActionMemories batchActions = parseBatchActions(AdiStringUtil.removeCodeBlock(resp));
+            if (batchActions == null || CollectionUtils.isEmpty(batchActions.getActions())) {
+                log.warn("Batch memory analysis returned empty actions, sourceMsgId={}", sourceMsgId);
+                batchActions = new BatchActionMemories();
+                batchActions.setActions(new ArrayList<>());
+            }
+            MemoryActionCheckpoint checkpoint = new MemoryActionCheckpoint();
+            checkpoint.setActions(batchActions);
+            checkpoint.setFactToTmpIdToEmbeddingId(candidates.factToTmpIdToEmbeddingId);
+            String json = JsonUtil.toJson(checkpoint);
+            if (StringUtils.isBlank(json)) {
+                throw new IllegalStateException("cannot serialize memory actions for sourceMsgId=" + sourceMsgId);
+            }
+            jobStore().saveActionsJsonIfBlank(sourceMsgId, json);
+        }
+        state = reload(sourceMsgId);
+        if (state.isSemanticApplied() || StringUtils.isBlank(state.getActionsJson())) {
+            return;
+        }
+        MemoryActionCheckpoint checkpoint = JsonUtil.fromJson(state.getActionsJson(), MemoryActionCheckpoint.class);
+        if (checkpoint == null) {
+            throw new IllegalStateException("cannot parse actions_json for sourceMsgId=" + sourceMsgId);
+        }
+        jobStore().lock(sourceMsgId, locked -> {
+            if (locked.isSemanticApplied()) {
+                return null;
+            }
+            if (checkpoint.getActions() != null && CollectionUtils.isNotEmpty(checkpoint.getActions().getActions())) {
+                Map<String, Map<String, String>> mapping = checkpoint.getFactToTmpIdToEmbeddingId() == null
+                        ? Map.of()
+                        : checkpoint.getFactToTmpIdToEmbeddingId();
+                semanticMemoryService.applyActions(
+                        checkpoint.getActions(), scope, request.resolveOwnerUserId(),
+                        new MergeCandidates(Map.of(), mapping));
+            }
+            jobStore().markSemanticApplied(sourceMsgId);
+            return null;
+        });
+    }
+
+    private void finishEpisodic(MemoryAddParam request, List<ExtractedEpisodicEvent> episodes) {
+        long sourceMsgId = request.getSourceMsgId();
+        MemoryScope episodicScope = request.resolveEpisodicScope();
+        jobStore().lock(sourceMsgId, locked -> {
+            if (locked.done()) {
+                return null;
+            }
+            if (episodicScope != null) {
+                episodicMemoryService.replaceBySourceMsgId(
+                        episodicScope,
+                        request.resolveOwnerUserId(),
+                        sourceMsgId,
+                        episodes,
+                        request.isFreeToken());
+            }
+            jobStore().markDone(sourceMsgId);
+            return null;
+        });
+    }
+
+    private MemoryExtractJobState reload(long sourceMsgId) {
+        return jobStore().findBySourceMsgId(sourceMsgId)
+                .orElseThrow(() -> new IllegalStateException("buyer memory extract job not found: " + sourceMsgId));
+    }
+
+    private long botId(MemoryAddParam request) {
+        MemoryScope scope = request.resolveInstructionScope();
+        if (scope == null || scope.getScopeType() != MemoryScopeType.BOT
+                || scope.getScopeId() == null || scope.getScopeId() <= 0) {
+            return 0L;
+        }
+        return scope.getScopeId();
+    }
+
+    private void extractOnce(MemoryAddParam request) {
         MemoryScope semanticScope = request.resolveSemanticScope();
         MemoryScope episodicScope = request.resolveEpisodicScope();
         MemoryScope instructionScope = request.resolveInstructionScope();
@@ -217,6 +419,45 @@ public class LongTermMemoryService {
         record.setDuration(NumberUtil.saturatedCastToInt(durationMs));
         saveCallRecord(record);
         appendCostSafely(request.getUser(), tokens[0] + tokens[1], request.isFreeToken());
+    }
+
+    private ExtractedMemories emptyMemories() {
+        return parseExtractedMemories(null);
+    }
+
+    private List<String> memorableFacts(List<String> facts) {
+        List<String> memorable = new ArrayList<>();
+        if (facts == null) {
+            return memorable;
+        }
+        for (String fact : facts) {
+            if (StringUtils.isNotBlank(fact)) {
+                memorable.add(fact);
+            }
+        }
+        return memorable;
+    }
+
+    private List<ExtractedEpisodicEvent> memorableEpisodes(List<ExtractedEpisodicEvent> events) {
+        List<ExtractedEpisodicEvent> memorable = new ArrayList<>();
+        if (events == null) {
+            return memorable;
+        }
+        for (ExtractedEpisodicEvent event : events) {
+            if (event != null && StringUtils.isNotBlank(event.getSummary())) {
+                memorable.add(event);
+            }
+        }
+        return memorable;
+    }
+
+    private String errorText(Throwable error) {
+        String text = error.getMessage();
+        if (StringUtils.isBlank(text)) {
+            text = error.getClass().getSimpleName();
+        }
+        text = text.replace('\n', ' ');
+        return text.length() <= 500 ? text : text.substring(0, 500);
     }
 
     private ExtractedMemories parseExtractedMemories(String raw) {

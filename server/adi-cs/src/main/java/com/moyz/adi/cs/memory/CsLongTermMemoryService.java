@@ -14,7 +14,9 @@ import com.moyz.adi.common.memory.vo.MemoryScope;
 import com.moyz.adi.common.service.CharacterMemoryEpisodicService;
 import com.moyz.adi.common.service.CharacterMemoryInstructionService;
 import com.moyz.adi.common.service.CharacterMemorySemanticService;
+import com.moyz.adi.cs.config.CsMemoryExtractProperties;
 import com.moyz.adi.cs.engine.CsSessionContext;
+import com.moyz.adi.cs.memory.kafka.BuyerMemoryExtractProducer;
 import jakarta.annotation.Resource;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -22,6 +24,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -60,6 +63,12 @@ public class CsLongTermMemoryService {
 
     @Resource
     private CharacterMemoryInstructionService characterMemoryInstructionService;
+
+    @Resource
+    private CsMemoryExtractProperties memoryExtractProperties;
+
+    @Resource
+    private ObjectProvider<BuyerMemoryExtractProducer> buyerMemoryExtractProducer;
 
     @Data
     @Builder
@@ -214,12 +223,14 @@ public class CsLongTermMemoryService {
                 || StringUtils.isBlank(ctx.getUserMessage()) || StringUtils.isBlank(assistantReply)) {
             return;
         }
+        MemoryAddParam param;
         try {
             MemoryScope customerScope = MemoryScope.ofCustomer(ctx.getCustomerId());
-            MemoryAddParam param = MemoryAddParam.builder()
+            param = MemoryAddParam.builder()
                     .semanticScope(customerScope)
                     .episodicScope(customerScope)
-                    .instructionScope(ctx.getBotId() != null ? MemoryScope.ofBot(ctx.getBotId()) : null)
+                    .instructionScope(ctx.getBotId() != null && ctx.getBotId() > 0
+                            ? MemoryScope.ofBot(ctx.getBotId()) : null)
                     .skipInstructionExtraction(true)
                     .modelPlatform(fastLlmService.getAiModel().getPlatform())
                     .modelName(fastLlmService.getAiModel().getName())
@@ -228,10 +239,35 @@ public class CsLongTermMemoryService {
                     .sourceMsgId(ctx.getCustomerMessageId())
                     .isFreeToken(Boolean.TRUE.equals(fastLlmService.getAiModel().getIsFree()))
                     .build();
-            longTermMemoryService.asyncAdd(param);
-        } catch (Exception e) {
-            log.debug("Skipped async buyer memory extraction: {}", e.getMessage());
+        } catch (RuntimeException ex) {
+            log.debug("Skipped async buyer memory extraction: {}", ex.getMessage());
+            return;
         }
+        if (!kafkaTransport() || param.getSourceMsgId() == null || param.getSourceMsgId() <= 0) {
+            longTermMemoryService.asyncAdd(param);
+            return;
+        }
+        BuyerMemoryExtractProducer producer = buyerMemoryExtractProducer == null
+                ? null
+                : buyerMemoryExtractProducer.getIfAvailable();
+        if (producer == null) {
+            log.error("Buyer memory extract transport=kafka but the producer is unavailable, fallback to async, sourceMsgId={}",
+                    param.getSourceMsgId());
+            longTermMemoryService.asyncAdd(param);
+            return;
+        }
+        try {
+            producer.send(param);
+        } catch (RuntimeException ex) {
+            log.error("Buyer memory extract kafka send failed, sourceMsgId={}, fallback to async",
+                    param.getSourceMsgId(), ex);
+            longTermMemoryService.asyncAdd(param);
+        }
+    }
+
+    private boolean kafkaTransport() {
+        return memoryExtractProperties != null
+                && "kafka".equalsIgnoreCase(memoryExtractProperties.getTransport());
     }
 
     private String formatEpisodic(CharacterMemoryEpisodic ev) {

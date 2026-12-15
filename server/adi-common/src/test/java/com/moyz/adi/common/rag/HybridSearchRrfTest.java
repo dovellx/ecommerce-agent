@@ -77,6 +77,32 @@ class HybridSearchRrfTest {
     }
 
     @Test
+    void repeatedQuestionHitsCollapseBeforeRrfSoExactMatchStaysFirst() {
+        HybridSearchResult loose = HybridSearchResult.builder()
+                .segmentUuid("address")
+                .content("改址条款")
+                .vectorScore(0.77)
+                .build();
+        HybridSearchResult exact = HybridSearchResult.builder()
+                .segmentUuid("gold")
+                .content("发货条款")
+                .vectorScore(1.0)
+                .build();
+        List<HybridSearchResult> vector = HybridSearchService.collapseBySegment(
+                List.of(loose, loose, loose, loose, exact), true);
+        assertEquals(List.of("gold", "address"),
+                vector.stream().map(HybridSearchResult::getSegmentUuid).toList());
+
+        List<HybridSearchResult> fused = RrfFusion.fuse(
+                vector,
+                List.of(
+                        HybridSearchResult.builder().segmentUuid("gold").content("发货条款").keywordScore(1.0).build(),
+                        HybridSearchResult.builder().segmentUuid("address").content("改址条款").keywordScore(0.62).build()),
+                60, 1.0, 1.0, 4);
+        assertEquals("gold", fused.get(0).getSegmentUuid());
+    }
+
+    @Test
     void hybridSearchFiltersKbByBizCategoryAndMergesKeywordChannel() {
         KnowledgeBaseService kbService = mock(KnowledgeBaseService.class);
         DocumentSegmentMapper segMapper = mock(DocumentSegmentMapper.class);
